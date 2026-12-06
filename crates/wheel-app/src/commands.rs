@@ -2578,35 +2578,14 @@ fn commit_for(
         .iter()
         .map(crate::import::fingerprint_existing)
         .collect();
-    // Replace mode owns every ledger row for these symbols inside the
-    // statement's date range; later rows in the same scope are re-imported.
-    let mut replace_symbols: BTreeSet<String> = BTreeSet::new();
-    let mut replace_from: Option<String> = None;
-    let mut replace_to: Option<String> = None;
-    if req.replace {
-        for row in &rows {
-            let symbol = row.event.symbol.trim().to_ascii_uppercase();
-            if !symbol.is_empty() {
-                replace_symbols.insert(symbol);
-            }
-            let date = row.event.date.trim();
-            if date.is_empty() {
-                continue;
-            }
-            if replace_from.as_deref().is_none_or(|value| date < value) {
-                replace_from = Some(date.to_string());
-            }
-            if replace_to.as_deref().is_none_or(|value| date > value) {
-                replace_to = Some(date.to_string());
-            }
-        }
-    }
-    let replace_ids = match (replace_from.as_deref(), replace_to.as_deref()) {
-        (Some(from), Some(to)) if !replace_symbols.is_empty() => {
-            crate::import::replacement_targets(&replace_symbols, from, to, &existing_events)
-        }
-        _ => Vec::new(),
+    // Replace mode owns the statement's symbols inside its date range, plus
+    // every row for the contracts it names (whose manual dates may be wrong).
+    let replace_scope = if req.replace {
+        crate::import::ReplacementScope::from_candidates(rows.iter().map(|row| &row.event))
+    } else {
+        crate::import::ReplacementScope::default()
     };
+    let replace_ids = replace_scope.targets(&existing_events);
     let mut seen: BTreeSet<String> = BTreeSet::new();
     let mut duplicates = 0usize;
     let mut requests = Vec::with_capacity(rows.len());
@@ -4731,6 +4710,90 @@ mod tests {
         let summary = commit_for(&conn, req).unwrap();
         assert_eq!((summary.imported, summary.replaced), (1, 1));
         assert_eq!(store::list_events(&conn, "main").unwrap().len(), 1);
+    }
+
+    #[test]
+    fn import_replace_removes_wrong_dated_rows_for_statement_contracts() {
+        let conn = db();
+        let contract = OptionContract::new(
+            "DRAM",
+            store::parse_date("2026-12-04").unwrap(),
+            50.0,
+            Right::Call,
+        );
+        store::insert_event(
+            &conn,
+            &Event::sell_option(
+                "main",
+                "old-open",
+                1,
+                store::parse_date("2026-11-06").unwrap(),
+                contract.clone(),
+                1,
+                0.57,
+                0.03,
+            ),
+        )
+        .unwrap();
+        store::insert_event(
+            &conn,
+            &Event::close_option(
+                "main",
+                "old-close",
+                2,
+                store::parse_date("2026-12-06").unwrap(),
+                contract,
+                1,
+                0.04,
+                0.01,
+            ),
+        )
+        .unwrap();
+        // Same symbol, a different contract and outside the range: keep it.
+        store::insert_event(
+            &conn,
+            &Event::sell_option(
+                "main",
+                "older-unrelated",
+                3,
+                store::parse_date("2025-01-10").unwrap(),
+                OptionContract::new(
+                    "DRAM",
+                    store::parse_date("2027-01-15").unwrap(),
+                    60.0,
+                    Right::Call,
+                ),
+                1,
+                1.0,
+                0.0,
+            ),
+        )
+        .unwrap();
+
+        let preview = preview_for(
+            &conn,
+            import_request(
+                "日期,方向,代码,数量,价格,费用,到期日,行权价,看涨看跌\n\
+                 2026-11-06,Sell to Open,DRAM,1,0.57,0.03,2026-12-04,50,C\n\
+                 2026-11-20,Buy to Close,DRAM,1,0.04,0.01,2026-12-04,50,C\n",
+            ),
+        )
+        .unwrap();
+        let replacement = preview.replacement.as_ref().expect("replacement preview");
+        assert_eq!(replacement.events.len(), 2);
+        assert!(replacement
+            .events
+            .iter()
+            .any(|event| event.id == "old-close"));
+
+        let mut req = commit_request(commit_rows(&preview), false);
+        req.replace = true;
+        let summary = commit_for(&conn, req).unwrap();
+        assert_eq!((summary.imported, summary.replaced), (2, 2));
+        let events = store::list_events(&conn, "main").unwrap();
+        assert_eq!(events.len(), 3);
+        assert!(events.iter().all(|event| event.id != "old-close"));
+        assert!(events.iter().any(|event| event.id == "older-unrelated"));
     }
 
     #[test]

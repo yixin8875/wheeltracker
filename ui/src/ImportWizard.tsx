@@ -798,7 +798,7 @@ export function ImportWizard({ accountId, onCommitted, onOpenVisionSettings }: {
         <Modal labelledBy="import-replace-title" onClose={() => { if (!busy) setConfirmReplace(false); }} className="max-w-md">
           <h2 id="import-replace-title" className="font-heading text-base font-semibold">确认替换导入？</h2>
           <p className="text-sm text-muted-foreground">
-            将移除 {replacement.symbols.join('、')} 在 {replacement.dateFrom ?? '—'} 至 {replacement.dateTo ?? '—'} 的 <strong className="text-foreground">{replaceCount}</strong> 条旧记录，并导入 <strong className="text-foreground">{selectedRows.length}</strong> 笔交易。日期范围外的记录不受影响；导入后仍可在「最近导入」整批撤销，旧记录会一并恢复。
+            将移除 {replacement.symbols.join('、')} 与账单合约相关、或落在 {replacement.dateFrom ?? '—'} 至 {replacement.dateTo ?? '—'} 的 <strong className="text-foreground">{replaceCount}</strong> 条旧记录，并导入 <strong className="text-foreground">{selectedRows.length}</strong> 笔交易。无关的日期范围外记录不受影响；导入后仍可在「最近导入」整批撤销，旧记录会一并恢复。
           </p>
           <div className="toolbar flex justify-end gap-2">
             <Button variant="outline" size="sm" disabled={busy} onClick={() => setConfirmReplace(false)}>取消</Button>
@@ -930,7 +930,7 @@ export function ImportWizard({ accountId, onCommitted, onOpenVisionSettings }: {
                   <span>
                     <strong className="font-medium">以账单为准，替换旧记录</strong>
                     <span className="mt-0.5 block text-xs leading-relaxed text-muted-foreground">
-                      将移除 {replacement.symbols.join('、')} 在 {replacement.dateFrom ?? '—'} 至 {replacement.dateTo ?? '—'} 的 {replaceCount} 条旧记录，再写入本账单；日期范围外的记录保留，整批撤销时旧记录会恢复。
+                      将移除 {replacement.symbols.join('、')} 与账单合约相关、或落在 {replacement.dateFrom ?? '—'} 至 {replacement.dateTo ?? '—'} 的 {replaceCount} 条旧记录，再写入本账单；无关的日期范围外记录保留，整批撤销时旧记录会恢复。
                     </span>
                   </span>
                 </label>

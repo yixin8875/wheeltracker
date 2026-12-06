@@ -2107,14 +2107,98 @@ pub fn fingerprint_existing(event: &Event) -> String {
     )
 }
 
-fn replacement_matches(
-    event: &Event,
-    symbols: &BTreeSet<String>,
-    date_from: &str,
-    date_to: &str,
-) -> bool {
-    let date = format_date(event.occurred_at);
-    symbols.contains(&event.symbol) && date_from <= date.as_str() && date.as_str() <= date_to
+/// Contract identity used to decide whether a statement supersedes an old row
+/// even when the old row's date falls outside the statement's date range.
+fn contract_key(symbol: &str, expiry: &str, strike: f64, right: &str) -> String {
+    format!(
+        "{}|{}|{:.4}|{}",
+        symbol.trim().to_ascii_uppercase(),
+        expiry.trim(),
+        strike,
+        right.trim().to_ascii_uppercase()
+    )
+}
+
+fn candidate_contract_key(event: &CandidateEvent) -> Option<String> {
+    let expiry = event.expiry.as_deref()?;
+    let strike = event.strike?;
+    let right = event.right.as_deref()?;
+    Some(contract_key(&event.symbol, expiry, strike, right))
+}
+
+fn existing_contract_key(event: &Event) -> Option<String> {
+    let contract = event.contract.as_ref()?;
+    Some(contract_key(
+        &event.symbol,
+        &format_date(contract.expiry),
+        contract.strike,
+        contract.right.as_str(),
+    ))
+}
+
+/// Which ledger rows a replace-mode import owns.
+///
+/// The statement owns every row for its symbols inside its date range, and
+/// every row for the contracts it names — even outside the range, because a
+/// manual row with a wrong date (for example a close recorded weeks late)
+/// would otherwise survive and make the imported history replay twice.
+#[derive(Debug, Clone, Default)]
+pub struct ReplacementScope {
+    pub symbols: BTreeSet<String>,
+    pub contracts: BTreeSet<String>,
+    pub date_from: Option<String>,
+    pub date_to: Option<String>,
+}
+
+impl ReplacementScope {
+    pub fn from_candidates<'a>(events: impl IntoIterator<Item = &'a CandidateEvent>) -> Self {
+        let mut scope = Self::default();
+        for event in events {
+            let symbol = event.symbol.trim().to_ascii_uppercase();
+            if symbol.is_empty() {
+                continue;
+            }
+            scope.symbols.insert(symbol);
+            if let Some(key) = candidate_contract_key(event) {
+                scope.contracts.insert(key);
+            }
+            let date = event.date.trim();
+            if date.is_empty() {
+                continue;
+            }
+            if scope.date_from.as_deref().is_none_or(|value| date < value) {
+                scope.date_from = Some(date.to_string());
+            }
+            if scope.date_to.as_deref().is_none_or(|value| date > value) {
+                scope.date_to = Some(date.to_string());
+            }
+        }
+        scope
+    }
+
+    fn covers(&self, event: &Event) -> bool {
+        if !self
+            .symbols
+            .contains(&event.symbol.trim().to_ascii_uppercase())
+        {
+            return false;
+        }
+        let date = format_date(event.occurred_at);
+        let in_range = match (self.date_from.as_deref(), self.date_to.as_deref()) {
+            (Some(from), Some(to)) => from <= date.as_str() && date.as_str() <= to,
+            _ => false,
+        };
+        in_range || existing_contract_key(event).is_some_and(|key| self.contracts.contains(&key))
+    }
+
+    /// Ids of the ledger rows this scope replaces.
+    pub fn targets(&self, existing: &[Event]) -> Vec<String> {
+        existing
+            .iter()
+            .filter(|event| self.covers(event))
+            .map(|event| event.id.clone())
+            .collect()
+    }
 }
 
 fn replacement_event(event: &Event) -> ReplacementEvent {
@@ -2142,67 +2226,24 @@ fn replacement_event(event: &Event) -> ReplacementEvent {
     }
 }
 
-/// The ledger rows a replace-mode import would remove: same symbols, inside the
-/// statement's date range. Rows outside the range stay untouched.
+/// The ledger rows a replace-mode import would remove.
 pub fn replacement_preview(rows: &[CandidateRow], existing: &[Event]) -> ReplacementPreview {
-    let mut symbols: BTreeSet<String> = BTreeSet::new();
-    let mut date_from: Option<String> = None;
-    let mut date_to: Option<String> = None;
-    for row in rows {
-        if matches!(row.status, RowStatus::Error) {
-            continue;
-        }
-        let Some(event) = row.event.as_ref() else {
-            continue;
-        };
-        let symbol = event.symbol.trim().to_ascii_uppercase();
-        if !symbol.is_empty() {
-            symbols.insert(symbol);
-        }
-        let date = event.date.trim();
-        if date.is_empty() {
-            continue;
-        }
-        if date_from.as_deref().is_none_or(|value| date < value) {
-            date_from = Some(date.to_string());
-        }
-        if date_to.as_deref().is_none_or(|value| date > value) {
-            date_to = Some(date.to_string());
-        }
-    }
-    let symbols: Vec<String> = symbols.into_iter().collect();
-    let Some((date_from, date_to)) = date_from.zip(date_to) else {
-        return ReplacementPreview {
-            symbols,
-            ..ReplacementPreview::default()
-        };
-    };
-    let symbol_set: BTreeSet<String> = symbols.iter().cloned().collect();
+    let scope = ReplacementScope::from_candidates(
+        rows.iter()
+            .filter(|row| !matches!(row.status, RowStatus::Error))
+            .filter_map(|row| row.event.as_ref()),
+    );
     let events = existing
         .iter()
-        .filter(|event| replacement_matches(event, &symbol_set, &date_from, &date_to))
+        .filter(|event| scope.covers(event))
         .map(replacement_event)
         .collect();
     ReplacementPreview {
-        symbols,
-        date_from: Some(date_from),
-        date_to: Some(date_to),
+        symbols: scope.symbols.iter().cloned().collect(),
+        date_from: scope.date_from,
+        date_to: scope.date_to,
         events,
     }
-}
-
-/// Ids of the ledger rows inside `symbols` and `[date_from, date_to]`.
-pub fn replacement_targets(
-    symbols: &BTreeSet<String>,
-    date_from: &str,
-    date_to: &str,
-    existing: &[Event],
-) -> Vec<String> {
-    existing
-        .iter()
-        .filter(|event| replacement_matches(event, symbols, date_from, date_to))
-        .map(|event| event.id.clone())
-        .collect()
 }
 
 pub fn sanitize_origin(origin: &str) -> String {
