@@ -1202,7 +1202,7 @@ function CampaignCard({ campaign: c, quote, note, onOpen, variant = 'row' }: { c
                 : <GlossaryTerm id="premiumRealized">累计已落袋净收租</GlossaryTerm>}
           </span>
           <strong className="num mt-0.5 block text-[2rem] leading-none font-semibold tracking-tight">
-            {money(c.status === 'closed' ? c.realizedPnl : c.shares ? c.costB : c.premiumRealized)}
+            {c.status === 'closed' ? pnlLabel(c.realizedPnl) : money(c.shares ? c.costB : c.premiumRealized)}
           </strong>
           {c.costB != null && c.costB <= 0 && <small className="text-xs text-success-foreground">成本已归零</small>}
         </div>

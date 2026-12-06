@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardDescription, CardHeader, CardPanel, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import type { Campaign, Entry } from './types';
-import { money, percent } from './lib';
+import { money, percent, pnlLabel } from './lib';
 import { chartPalette } from './chart-theme';
 import { useIsDark } from './theme';
 
@@ -115,7 +115,7 @@ export function CampaignCompare({ campaigns, entries, asOf }: { campaigns: Campa
           return [
             `<strong>${escapeHtml(comparison.campaign.symbol)} · ${comparison.days} 天</strong>`,
             `状态：${comparison.campaign.status === 'active' ? '进行中' : '已结束'}`,
-            `已实现收益：${money(comparison.realized)}`,
+            `已实现收益：${pnlLabel(comparison.realized)}`,
             `峰值投入：${money(comparison.capital)}`,
             `收益率：${percent(comparison.returnPct)}`,
             `周期：${comparison.campaign.cycles} 次了结`,
@@ -182,7 +182,7 @@ export function CampaignCompare({ campaigns, entries, asOf }: { campaigns: Campa
                         )}
                       </div>
                     </TableCell>
-                    <TableCell className={`num text-right ${item.realized < 0 ? 'negative text-destructive-foreground' : 'positive text-success-foreground'}`}>{money(item.realized)}</TableCell>
+                    <TableCell className={`num text-right ${item.realized < 0 ? 'negative text-destructive-foreground' : 'positive text-success-foreground'}`}>{pnlLabel(item.realized)}</TableCell>
                     <TableCell className="num text-right">{item.capital > 0 ? money(item.capital) : '—'}</TableCell>
                     <TableCell className="num text-right">{percent(item.returnPct)}</TableCell>
                     <TableCell className="num text-right">{item.campaign.cycles}</TableCell>

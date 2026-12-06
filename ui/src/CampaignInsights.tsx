@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardDescription, CardHeader, CardPanel, CardTitle } from '@/components/ui/card';
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
 import type { AccountingSettings, CallScenario, EventRow } from './types';
-import { api, desktop, labels, money } from './lib';
+import { api, desktop, labels, money, pnlLabel } from './lib';
 
 export function AccountingPreferences({ settings, onSaved }: { settings: AccountingSettings | null; onSaved: (settings: AccountingSettings) => Promise<void> | void }) {
   const [includeDividends, setIncludeDividends] = useState(settings?.includeDividendsInCost ?? false);
@@ -120,7 +120,7 @@ export function CallAssignmentScenarios({ scenarios }: { scenarios: CallScenario
                 </div>
                 <dl className="scenario-values grid grid-cols-2 gap-x-4 gap-y-3">
                   <div className="grid gap-0.5"><dt className="text-xs text-muted-foreground">卖股净收入</dt><dd className="num text-sm font-medium">{money(scenario.saleProceeds)}</dd></div>
-                  <div className="grid gap-0.5"><dt className="text-xs text-muted-foreground">累计股票已实现盈亏</dt><dd className="num text-sm font-medium">{money(scenario.sharePnl)}</dd></div>
+                  <div className="grid gap-0.5"><dt className="text-xs text-muted-foreground">累计股票已实现盈亏</dt><dd className="num text-sm font-medium">{pnlLabel(scenario.sharePnl)}</dd></div>
                   <div className="grid gap-0.5"><dt className="text-xs text-muted-foreground">累计已落袋期权净收益</dt><dd className="num text-sm font-medium">{money(scenario.premiumRealized)}</dd></div>
                   <div className="grid gap-0.5"><dt className="text-xs text-muted-foreground">累计分红</dt><dd className="num text-sm font-medium">{money(scenario.dividends)}</dd></div>
                   <div className="grid gap-0.5"><dt className="text-xs text-muted-foreground">现金调整及独立费用</dt><dd className="num text-sm font-medium">{money(scenario.adjustments)}</dd></div>

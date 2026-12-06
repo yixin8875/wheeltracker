@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardDescription, CardHeader, CardPanel, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { NativeSelect } from '@/components/native-select';
-import { downloadCsv, money } from './lib';
+import { downloadCsv, money, pnlLabel } from './lib';
 import { GlossaryTerm } from './glossary';
 import type { AccountReport, MonthlyIncome } from './types';
 import { chartPalette } from './chart-theme';
@@ -168,7 +168,7 @@ export function MonthlyIncomeReport({ report, accounts, scope = 'account' }: {
                         <TableCell className="num text-right">{money(row.dividends)}</TableCell>
                         <TableCell className="num text-right">{money(row.fees)}</TableCell>
                         <TableCell className="num text-right">{money(row.adjustments)}</TableCell>
-                        <TableCell className={`num text-right ${row.total < 0 ? 'negative text-destructive-foreground' : 'positive text-success-foreground'}`}>{money(row.total)}</TableCell>
+                        <TableCell className={`num text-right ${row.total < 0 ? 'negative text-destructive-foreground' : 'positive text-success-foreground'}`}>{pnlLabel(row.total)}</TableCell>
                         <TableCell className="num text-right">{row.closedEntries}</TableCell>
                       </TableRow>
                     ))}
@@ -180,7 +180,7 @@ export function MonthlyIncomeReport({ report, accounts, scope = 'account' }: {
                       <TableCell className="num text-right">{money(totals.dividends)}</TableCell>
                       <TableCell className="num text-right">{money(totals.fees)}</TableCell>
                       <TableCell className="num text-right">{money(totals.adjustments)}</TableCell>
-                      <TableCell className="num text-right">{money(totals.total)}</TableCell>
+                      <TableCell className="num text-right">{pnlLabel(totals.total)}</TableCell>
                       <TableCell className="num text-right">{totals.closedEntries}</TableCell>
                     </TableRow>
                   </TableFooter>
@@ -196,7 +196,7 @@ export function MonthlyIncomeReport({ report, accounts, scope = 'account' }: {
         ) : (
           <>
             <div className="income-summary grid gap-4 rounded-xl border bg-muted/40 p-4 sm:grid-cols-2 xl:grid-cols-4">
-              <div className="grid gap-0.5"><span className="text-xs text-muted-foreground"><GlossaryTerm id="realizedTotal" /></span><strong className={`num text-xl font-semibold ${totals.total < 0 ? 'negative text-destructive-foreground' : ''}`}>{money(totals.total)}</strong><small className="text-xs text-muted-foreground">{rows.length} 个月 · 净收租减费用加调整</small></div>
+              <div className="grid gap-0.5"><span className="text-xs text-muted-foreground"><GlossaryTerm id="realizedTotal" /></span><strong className={`num text-xl font-semibold ${totals.total < 0 ? 'negative text-destructive-foreground' : ''}`}>{pnlLabel(totals.total)}</strong><small className="text-xs text-muted-foreground">{rows.length} 个月 · 净收租减费用加调整</small></div>
               <div className="grid gap-0.5"><span className="text-xs text-muted-foreground"><GlossaryTerm id="netPremium" /></span><strong className="num text-xl font-semibold">{money(totals.premium)}</strong><small className="text-xs text-muted-foreground">已扣开仓与平仓费用</small></div>
               <div className="grid gap-0.5"><span className="text-xs text-muted-foreground"><GlossaryTerm id="dividends" /></span><strong className="num text-xl font-semibold">{money(totals.dividends)}</strong><small className="text-xs text-muted-foreground">按派发日计入</small></div>
               <div className="grid gap-0.5"><span className="text-xs text-muted-foreground">了结合约</span><strong className="num text-xl font-semibold">{totals.closedEntries}<em className="text-xs font-normal not-italic text-muted-foreground"> 笔</em></strong><small className="text-xs text-muted-foreground">未平仓权利金不计入</small></div>
@@ -226,7 +226,7 @@ export function MonthlyIncomeReport({ report, accounts, scope = 'account' }: {
                         <TableCell className="num text-right">{money(month.dividends)}</TableCell>
                         <TableCell className="num text-right">{money(month.fees)}</TableCell>
                         <TableCell className="num text-right">{money(month.adjustments)}</TableCell>
-                        <TableCell className={`num text-right ${month.total < 0 ? 'negative text-destructive-foreground' : 'positive text-success-foreground'}`}>{money(month.total)}</TableCell>
+                        <TableCell className={`num text-right ${month.total < 0 ? 'negative text-destructive-foreground' : 'positive text-success-foreground'}`}>{pnlLabel(month.total)}</TableCell>
                         <TableCell className="num text-right">{money(row.cumulative)}</TableCell>
                         <TableCell className="num text-right">{month.closedEntries}</TableCell>
                       </TableRow>
@@ -240,7 +240,7 @@ export function MonthlyIncomeReport({ report, accounts, scope = 'account' }: {
                     <TableCell className="num text-right">{money(totals.dividends)}</TableCell>
                     <TableCell className="num text-right">{money(totals.fees)}</TableCell>
                     <TableCell className="num text-right">{money(totals.adjustments)}</TableCell>
-                    <TableCell className="num text-right">{money(totals.total)}</TableCell>
+                    <TableCell className="num text-right">{pnlLabel(totals.total)}</TableCell>
                     <TableCell />
                     <TableCell className="num text-right">{totals.closedEntries}</TableCell>
                   </TableRow>

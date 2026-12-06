@@ -10,9 +10,14 @@ export function pnlTone(value: number | null | undefined) {
   if (value == null || value === 0) return '';
   return value > 0 ? 'positive text-success-foreground' : 'negative text-destructive-foreground';
 }
-export function pnlLabel(value: number | null | undefined) {
+/** Flows (income, P&L, cash movement) carry an explicit sign so the
+ * direction never depends on color alone. Balances use `money`. */
+export function signedMoney(value: number | null | undefined) {
   if (value == null) return '—';
   return `${value > 0 ? '+' : ''}${money(value)}`;
+}
+export function pnlLabel(value: number | null | undefined) {
+  return signedMoney(value);
 }
 export const chainStatusLabel: Record<string, string> = {
   fresh: '刚刚更新',

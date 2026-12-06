@@ -3,7 +3,7 @@ import { CornerDownLeftIcon, SearchIcon, StickyNoteIcon } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogDescription, DialogHeader, DialogPopup, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
-import { money } from './lib';
+import { money, pnlLabel } from './lib';
 import type { Campaign } from './types';
 
 type Result = {
@@ -47,7 +47,7 @@ export function CommandPalette({ open, onOpenChange, campaigns, onOpenCampaign, 
       label: campaign.symbol,
       hint: campaign.status === 'active'
         ? campaign.nextOption ? `${campaign.nextOption.openQty} 手 ${campaign.nextOption.strike}${campaign.nextOption.right} · ${campaign.nextOption.expiry} 到期` : `进行中 · ${campaign.startedAt} 开始`
-        : `已结束 · 已实现 ${money(campaign.realizedPnl)}`,
+        : `已结束 · 已实现 ${pnlLabel(campaign.realizedPnl)}`,
       meta: campaign.costB != null ? `B 轨 ${money(campaign.costB)}` : campaign.premiumRealized ? `已落袋 ${money(campaign.premiumRealized)}` : undefined,
       run: () => {
         onOpenCampaign(campaign.id);

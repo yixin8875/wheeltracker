@@ -6,7 +6,7 @@ import { Input } from '@/components/ui/input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Textarea } from '@/components/ui/textarea';
 import { NativeSelect } from '@/components/native-select';
-import { api, labels, money, percent, today } from './lib';
+import { api, labels, money, percent, pnlLabel, today } from './lib';
 import type { Campaign, NewEvent, Position } from './types';
 import { SymbolPicker } from './SymbolPicker';
 import { QuoteReference } from './MarketData';
@@ -419,7 +419,7 @@ export function EntryForm({ initial, initialRoll, initialNext, eventId, onCancel
                         </>
                       ) : (
                         <>
-                          <Value label="本次股票已实现盈亏" tone={callSharePnl < 0 ? 'negative' : 'positive'}>{money(callSharePnl)}</Value>
+                          <Value label="本次股票已实现盈亏" tone={callSharePnl < 0 ? 'negative' : 'positive'}>{pnlLabel(callSharePnl)}</Value>
                           {callRemainingShares > 0 && (
                             <>
                               <Value label="剩余成本 A">{money(callCostA)}</Value>

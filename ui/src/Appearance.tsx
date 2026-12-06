@@ -5,7 +5,7 @@ import { cn } from '@/lib/utils';
 import { getThemePreference, setThemePreference, type Theme } from './theme';
 
 const OPTIONS: { value: Theme; label: string; hint: string; icon: typeof SunIcon }[] = [
-  { value: 'auto', label: '跟随系统', hint: '随 Windows 的外观设置切换。', icon: MonitorIcon },
+  { value: 'auto', label: '跟随系统', hint: '跟随系统的外观设置切换。', icon: MonitorIcon },
   { value: 'light', label: '浅色', hint: '始终使用浅色界面。', icon: SunIcon },
   { value: 'dark', label: '深色', hint: '始终使用深色界面。', icon: MoonIcon },
 ];

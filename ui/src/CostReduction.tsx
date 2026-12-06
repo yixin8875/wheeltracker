@@ -14,7 +14,7 @@ import type {
   Campaign, ChainImportPreview, ChainStatus, ChainSync, NewEvent, Position, ScanCandidate,
   ScanFilters, ScanFlag, ScanOutcome, ScanPreset, ScanSettings,
 } from './types';
-import { api, money, percent, today } from './lib';
+import { api, money, percent, pnlLabel, today } from './lib';
 import { cn } from '@/lib/utils';
 
 type Props = {
@@ -523,7 +523,7 @@ function CandidateDetail({ candidate }: { candidate: ScanCandidate }) {
           <p className="text-sm">
             <strong>被行权：</strong>
             持股 {assignment.sharesAfter} 股（{assignment.sharesChange >= 0 ? '+' : ''}{assignment.sharesChange}）·
-            行权后总盈亏 {money(assignment.realizedPnl)}
+            行权后总盈亏 {pnlLabel(assignment.realizedPnl)}
             {assignment.lockedLoss ? ` · 锁定亏损 ${money(assignment.lockedLoss)}` : ''}
             {assignment.saleProceeds ? ` · 卖出所得 ${money(assignment.saleProceeds)}` : ''}
             {assignment.capitalAdded ? ` · 追加资金 ${money(assignment.capitalAdded)}` : ''}
@@ -544,9 +544,9 @@ function CandidateDetail({ candidate }: { candidate: ScanCandidate }) {
                   {candidate.stress.map(item => (
                     <TableRow key={item.price}>
                       <TableCell className="num">{money(item.price)}</TableCell>
-                      <TableCell className={`num text-right ${item.pnl < 0 ? 'negative text-destructive-foreground' : 'positive text-success-foreground'}`}>{money(item.pnl)}</TableCell>
-                      <TableCell className={`num text-right ${item.baselinePnl < 0 ? 'negative text-destructive-foreground' : 'positive text-success-foreground'}`}>{money(item.baselinePnl)}</TableCell>
-                      <TableCell className={`num text-right ${item.pnl - item.baselinePnl < 0 ? 'negative text-destructive-foreground' : 'positive text-success-foreground'}`}>{money(item.pnl - item.baselinePnl)}</TableCell>
+                      <TableCell className={`num text-right ${item.pnl < 0 ? 'negative text-destructive-foreground' : 'positive text-success-foreground'}`}>{pnlLabel(item.pnl)}</TableCell>
+                      <TableCell className={`num text-right ${item.baselinePnl < 0 ? 'negative text-destructive-foreground' : 'positive text-success-foreground'}`}>{pnlLabel(item.baselinePnl)}</TableCell>
+                      <TableCell className={`num text-right ${item.pnl - item.baselinePnl < 0 ? 'negative text-destructive-foreground' : 'positive text-success-foreground'}`}>{pnlLabel(item.pnl - item.baselinePnl)}</TableCell>
                     </TableRow>
                   ))}
                 </TableBody>

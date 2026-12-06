@@ -7,7 +7,7 @@ import { Input } from '@/components/ui/input';
 import { Spinner } from '@/components/ui/spinner';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Modal } from '@/components/modal';
-import { api, labels, money, percent } from './lib';
+import { api, labels, money, percent, signedMoney } from './lib';
 import type { CashMovement, Summary } from './types';
 
 /** Account cash is derived from the event stream, so it is only a real cash
@@ -101,7 +101,7 @@ export function ReconcileModal({ accountId, summary, onClose }: {
           <dl className="scenario-values reconcile-values grid grid-cols-3 gap-3 rounded-xl border bg-muted/40 p-3">
             <div className="grid gap-0.5"><dt className="text-xs text-muted-foreground">账本现金</dt><dd className="num text-sm font-medium">{money(cash)}</dd></div>
             <div className="grid gap-0.5"><dt className="text-xs text-muted-foreground">券商现金</dt><dd className="num text-sm font-medium">{brokerValue != null && Number.isFinite(brokerValue) ? money(brokerValue) : '—'}</dd></div>
-            <div className="grid gap-0.5"><dt className="text-xs text-muted-foreground">差额</dt><dd className={`num text-sm font-medium ${difference == null ? '' : difference === 0 ? 'positive text-success-foreground' : 'negative text-destructive-foreground'}`}>{difference == null ? '—' : money(difference)}</dd></div>
+            <div className="grid gap-0.5"><dt className="text-xs text-muted-foreground">差额</dt><dd className={`num text-sm font-medium ${difference == null ? '' : difference === 0 ? 'positive text-success-foreground' : 'negative text-destructive-foreground'}`}>{difference == null ? '—' : signedMoney(difference)}</dd></div>
           </dl>
         </div>
         {!tracked && <Alert variant="warning" role="status" className="alert warning">账本尚未记录入金 / 出金，账本现金不含期初余额；请先补录期初入金，对账差额才有意义。</Alert>}
@@ -128,7 +128,7 @@ export function ReconcileModal({ accountId, summary, onClose }: {
                     <TableCell className="num">{movement.date}</TableCell>
                     <TableCell>{labels[movement.kind] ?? movement.kind}</TableCell>
                     <TableCell>{[movement.symbol, movement.note].filter(Boolean).join(' · ') || '账户级'}</TableCell>
-                    <TableCell className={`num text-right ${movement.amount < 0 ? 'negative text-destructive-foreground' : 'positive text-success-foreground'}`}>{money(movement.amount)}</TableCell>
+                    <TableCell className={`num text-right ${movement.amount < 0 ? 'negative text-destructive-foreground' : 'positive text-success-foreground'}`}>{signedMoney(movement.amount)}</TableCell>
                     <TableCell className="num text-right">{money(movement.balanceAfter)}</TableCell>
                     </TableRow>
                 ))}

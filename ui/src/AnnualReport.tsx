@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardDescription, CardHeader, CardPanel, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { NativeSelect } from '@/components/native-select';
-import { downloadCsv, money } from './lib';
+import { downloadCsv, money, pnlLabel } from './lib';
 import { exportAnnualReport } from './export';
 import { GlossaryTerm } from './glossary';
 import type { AccountReport, AnnualReport, AnnualYear } from './types';
@@ -155,7 +155,7 @@ export function AnnualReportPage({ report, accounts, scope = 'account' }: {
                         <TableCell className="num text-right">{money(row.total.dividends)}</TableCell>
                         <TableCell className="num text-right">{money(row.total.fees)}</TableCell>
                         <TableCell className="num text-right">{money(row.total.adjustments)}</TableCell>
-                        <TableCell className={`num text-right ${row.total.total < 0 ? 'negative text-destructive-foreground' : 'positive text-success-foreground'}`}>{money(row.total.total)}</TableCell>
+                        <TableCell className={`num text-right ${row.total.total < 0 ? 'negative text-destructive-foreground' : 'positive text-success-foreground'}`}>{pnlLabel(row.total.total)}</TableCell>
                       </TableRow>
                     ))}
                   </TableBody>
@@ -167,7 +167,7 @@ export function AnnualReportPage({ report, accounts, scope = 'account' }: {
                       <TableCell className="num text-right">{money(current.total.dividends)}</TableCell>
                       <TableCell className="num text-right">{money(current.total.fees)}</TableCell>
                       <TableCell className="num text-right">{money(current.total.adjustments)}</TableCell>
-                      <TableCell className="num text-right">{money(current.total.total)}</TableCell>
+                      <TableCell className="num text-right">{pnlLabel(current.total.total)}</TableCell>
                     </TableRow>
                   </TableFooter>
                 </Table>
@@ -182,7 +182,7 @@ export function AnnualReportPage({ report, accounts, scope = 'account' }: {
         ) : current && (
           <>
             <div className="annual-summary grid gap-4 rounded-xl border bg-muted/40 p-4 sm:grid-cols-3 xl:grid-cols-6">
-              <div className="grid gap-0.5"><span className="text-xs text-muted-foreground"><GlossaryTerm id="annualTotal" /></span><strong className={`num text-xl font-semibold ${current.total.total < 0 ? 'negative text-destructive-foreground' : ''}`}>{money(current.total.total)}</strong><small className="text-xs text-muted-foreground">{current.months.length} 个月 · 已实现口径</small></div>
+              <div className="grid gap-0.5"><span className="text-xs text-muted-foreground"><GlossaryTerm id="annualTotal" /></span><strong className={`num text-xl font-semibold ${current.total.total < 0 ? 'negative text-destructive-foreground' : ''}`}>{pnlLabel(current.total.total)}</strong><small className="text-xs text-muted-foreground">{current.months.length} 个月 · 已实现口径</small></div>
               <div className="grid gap-0.5"><span className="text-xs text-muted-foreground"><GlossaryTerm id="netPremium" /></span><strong className="num text-xl font-semibold">{money(current.total.premium)}</strong><small className="text-xs text-muted-foreground">按平仓日计入</small></div>
               <div className="grid gap-0.5"><span className="text-xs text-muted-foreground"><GlossaryTerm id="sharePnl" /></span><strong className="num text-xl font-semibold">{money(current.total.sharePnl)}</strong><small className="text-xs text-muted-foreground">卖出、Call 指派、零股补偿</small></div>
               <div className="grid gap-0.5"><span className="text-xs text-muted-foreground"><GlossaryTerm id="dividends" /></span><strong className="num text-xl font-semibold">{money(current.total.dividends)}</strong><small className="text-xs text-muted-foreground">按派发日计入</small></div>
@@ -217,8 +217,8 @@ export function AnnualReportPage({ report, accounts, scope = 'account' }: {
                         <TableCell className="num text-right">{money(month.dividends)}</TableCell>
                         <TableCell className="num text-right">{money(month.fees)}</TableCell>
                         <TableCell className="num text-right">{money(month.adjustments)}</TableCell>
-                        <TableCell className={`num text-right ${month.total < 0 ? 'negative text-destructive-foreground' : 'positive text-success-foreground'}`}>{money(month.total)}</TableCell>
-                        <TableCell className="num text-right">{money(month.cumulative)}</TableCell>
+                        <TableCell className={`num text-right ${month.total < 0 ? 'negative text-destructive-foreground' : 'positive text-success-foreground'}`}>{pnlLabel(month.total)}</TableCell>
+                        <TableCell className="num text-right">{pnlLabel(month.cumulative)}</TableCell>
                         <TableCell className="num text-right">{month.closedEntries}</TableCell>
                         <TableCell className="num text-right">{month.shareEvents}</TableCell>
                       </TableRow>
@@ -232,7 +232,7 @@ export function AnnualReportPage({ report, accounts, scope = 'account' }: {
                       <TableCell className="num text-right">{money(current.total.dividends)}</TableCell>
                       <TableCell className="num text-right">{money(current.total.fees)}</TableCell>
                       <TableCell className="num text-right">{money(current.total.adjustments)}</TableCell>
-                      <TableCell className="num text-right">{money(current.total.total)}</TableCell>
+                      <TableCell className="num text-right">{pnlLabel(current.total.total)}</TableCell>
                       <TableCell />
                       <TableCell className="num text-right">{current.total.closedEntries}</TableCell>
                       <TableCell className="num text-right">{current.total.shareEvents}</TableCell>
@@ -265,7 +265,7 @@ export function AnnualReportPage({ report, accounts, scope = 'account' }: {
                         <TableCell className="num text-right">{money(symbol.dividends)}</TableCell>
                         <TableCell className="num text-right">{money(symbol.fees)}</TableCell>
                         <TableCell className="num text-right">{money(symbol.adjustments)}</TableCell>
-                        <TableCell className={`num text-right ${symbol.total < 0 ? 'negative text-destructive-foreground' : 'positive text-success-foreground'}`}>{money(symbol.total)}</TableCell>
+                        <TableCell className={`num text-right ${symbol.total < 0 ? 'negative text-destructive-foreground' : 'positive text-success-foreground'}`}>{pnlLabel(symbol.total)}</TableCell>
                       </TableRow>
                     ))}
                   </TableBody>

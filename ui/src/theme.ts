@@ -21,7 +21,7 @@ function prefersDark(): boolean {
 export function applyTheme(theme: Theme = getThemePreference()): void {
   const dark = theme === 'dark' || (theme === 'auto' && prefersDark());
   document.documentElement.classList.toggle('dark', dark);
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#171717' : '#ffffff');
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#1e1e1e' : '#ececec');
   window.dispatchEvent(new Event(THEME_EVENT));
 }
 
