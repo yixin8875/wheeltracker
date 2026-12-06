@@ -65,6 +65,33 @@ pub fn next_event_id(seq: u64) -> String {
 /// Validates a batch of requests and assigns each one the next sequence number
 /// of its account. Rows are written in one transaction by `insert_events`.
 pub fn append_requests(conn: &Connection, reqs: Vec<NewEventReq>) -> Result<Vec<String>, String> {
+    let (events, ids) = prepare_requests(conn, reqs)?;
+    match events.as_slice() {
+        [event] => store::insert_event(conn, event),
+        _ => store::insert_events(conn, &events),
+    }
+    .map_err(|error| format!("{error:#}"))?;
+    Ok(ids)
+}
+
+/// Validates a batch and replaces `delete_ids` with it in one transaction, so
+/// the ledger never observes a moment where both or neither version exists.
+/// Returns the new event ids and how many old rows were removed.
+pub fn append_requests_replacing(
+    conn: &Connection,
+    reqs: Vec<NewEventReq>,
+    delete_ids: &[String],
+) -> Result<(Vec<String>, usize), String> {
+    let (events, ids) = prepare_requests(conn, reqs)?;
+    let (deleted, _) =
+        store::swap_events(conn, delete_ids, &[], &events).map_err(|error| format!("{error:#}"))?;
+    Ok((ids, deleted))
+}
+
+fn prepare_requests(
+    conn: &Connection,
+    reqs: Vec<NewEventReq>,
+) -> Result<(Vec<Event>, Vec<String>), String> {
     if reqs.is_empty() {
         return Err("至少需要一笔交易。".to_string());
     }
@@ -85,12 +112,7 @@ pub fn append_requests(conn: &Connection, reqs: Vec<NewEventReq>) -> Result<Vec<
         events.push(build_event(&req, &account_id, &id, seq)?);
         ids.push(id);
     }
-    match events.as_slice() {
-        [event] => store::insert_event(conn, event),
-        _ => store::insert_events(conn, &events),
-    }
-    .map_err(|error| format!("{error:#}"))?;
-    Ok(ids)
+    Ok((events, ids))
 }
 
 pub fn build_event(

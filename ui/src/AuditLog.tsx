@@ -10,9 +10,9 @@ import { NativeSelect } from '@/components/native-select';
 import { api, desktop, labels, money } from './lib';
 import type { AuditAction, AuditEntry, AuditLog, AuditSnapshot } from './types';
 
-const ACTION_LABEL: Record<AuditAction, string> = { insert: '新增', update: '修改', delete: '撤销' };
+const ACTION_LABEL: Record<AuditAction, string> = { insert: '新增', update: '修改', delete: '撤销', restore: '恢复' };
 const ACTION_VARIANT: Record<AuditAction, 'success' | 'warning' | 'secondary'> = {
-  insert: 'success', update: 'warning', delete: 'secondary',
+  insert: 'success', update: 'warning', delete: 'secondary', restore: 'success',
 };
 const CASH_KINDS = new Set(['cash_deposit', 'cash_withdrawal', 'fee', 'interest', 'adjustment']);
 
@@ -69,6 +69,10 @@ function changeSummary(entry: AuditEntry) {
   if (entry.action === 'delete') {
     const snapshot = entry.before;
     return snapshot ? `撤销前${snapshot.note ? ` · ${snapshot.note}` : ''}` : '撤销';
+  }
+  if (entry.action === 'restore') {
+    const snapshot = entry.after;
+    return snapshot ? `恢复${snapshot.note ? ` · ${snapshot.note}` : ''}` : '恢复';
   }
   if (entry.before && entry.after) {
     const changes = changedFields(entry.before, entry.after);
@@ -127,6 +131,7 @@ export function AuditLogPage({ accountId }: { accountId: string }) {
               <option value="insert">新增</option>
               <option value="update">修改</option>
               <option value="delete">撤销</option>
+              <option value="restore">恢复</option>
             </NativeSelect>
           </label>
           <Button variant="outline" size="sm" onClick={() => void load()} disabled={busy || !desktop}>
