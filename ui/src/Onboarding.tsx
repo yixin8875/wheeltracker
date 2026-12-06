@@ -84,16 +84,16 @@ export function OnboardingGuide({ open, accountId, accountName, onDeposited, onF
 
   return (
     <Dialog open={open} onOpenChange={next => { if (!next && !busy) void finish(); }}>
-      <DialogPopup className="max-w-lg">
+      <DialogPopup presentation="sheet">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2"><SparklesIcon className="size-4 text-muted-foreground" />欢迎使用 Wheel Tracker</DialogTitle>
           <DialogDescription>三步把账本跑起来：确认账户 → 记录期初入金 → 记第一笔交易。之后随时可以从「记一笔」继续。</DialogDescription>
         </DialogHeader>
 
-        {error && <Alert variant="error" role="alert" className="negative">{error}</Alert>}
+        {error && <Alert variant="error" role="alert" className="negative mx-6">{error}</Alert>}
 
         {step === 'welcome' && (
-          <div className="onboarding-steps grid gap-3">
+          <div className="onboarding-steps grid gap-3 px-6 pb-4">
             <div className="flex items-start gap-3 rounded-lg border bg-muted/30 p-3">
               <LandmarkIcon className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
               <div><p className="text-sm font-medium">1. 确认账户</p><p className="text-xs text-muted-foreground">当前账户：{accountName}。多账户可在「设置 → 账户」里新建。</p></div>
@@ -111,7 +111,7 @@ export function OnboardingGuide({ open, accountId, accountName, onDeposited, onF
         )}
 
         {step === 'deposit' && (
-          <div className="space-y-3">
+          <div className="space-y-3 px-6 pb-4">
             <label className="grid gap-1.5 text-xs font-medium text-muted-foreground">
               期初入金（USD）
               <Input
@@ -130,7 +130,7 @@ export function OnboardingGuide({ open, accountId, accountName, onDeposited, onF
         )}
 
         {step === 'first' && (
-          <div className="space-y-3">
+          <div className="space-y-3 px-6 pb-4">
             <p className="text-sm">期初入金已记录。下一步可以：</p>
             <ul className="grid gap-1.5 text-xs text-muted-foreground">
               <li>· 点「记第一笔交易」录入卖出 Put 或股票买入；</li>

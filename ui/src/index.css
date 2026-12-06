@@ -60,6 +60,8 @@
   --radius-xl: calc(var(--radius) + 4px);
   /* macOS: controls sit on a tighter radius than content surfaces. */
   --radius-control: 0.375rem;
+  /* Apple's standard ease-out curve for panels and sheets. */
+  --ease-mac: cubic-bezier(0.32, 0.72, 0, 1);
 
   --text-sm: 0.8125rem; /* 13px, the macOS default body size */
   --text-sm--line-height: 1.45;
@@ -274,6 +276,17 @@
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}
+
+/* Respect the system's Reduce Transparency setting: no blur, opaque chrome,
+   and a stronger scrim so modal content keeps its contrast. */
+@media (prefers-reduced-transparency: reduce) {
+  *, *::before, *::after { backdrop-filter: none !important; }
+  header[data-tauri-drag-region],
+  nav[aria-label="主导航"] { background-color: var(--background) !important; }
+  [data-slot="dialog-backdrop"],
+  [data-slot="alert-dialog-backdrop"],
+  [data-slot="sheet-backdrop"] { background-color: rgb(0 0 0 / 45%) !important; }
 }
 
 @media print {
