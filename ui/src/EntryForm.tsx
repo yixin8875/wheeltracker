@@ -249,8 +249,9 @@ export function EntryForm({ initial, initialRoll, initialNext, eventId, onCancel
                   key={item.id}
                   type="button"
                   size="sm"
-                  variant={mode === item.id ? 'secondary' : 'ghost'}
+                  variant={mode === item.id ? 'outline' : 'ghost'}
                   aria-pressed={mode === item.id}
+                  className={mode === item.id ? 'font-medium shadow-xs' : undefined}
                   onClick={() => { if (mode !== item.id) update('kind', item.kinds[0]); }}
                 >
                   {item.label}

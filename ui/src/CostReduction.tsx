@@ -324,6 +324,7 @@ export function CostReduction({ accountId, campaigns, positions, initialCampaign
                 size="sm"
                 variant={settings.preset === preset.id ? 'outline' : 'ghost'}
                 aria-pressed={settings.preset === preset.id}
+                className={settings.preset === preset.id ? 'font-medium shadow-xs' : undefined}
                 title={preset.note}
                 onClick={() => choosePreset(preset.id)}
               >
@@ -382,19 +383,21 @@ export function CostReduction({ accountId, campaigns, positions, initialCampaign
             {outcome.chainStale && <p className="text-xs text-muted-foreground">每行均带「链已过期」标签。</p>}
             {!outcome.candidates.length && <ScanEmptyState outcome={outcome} settings={settings} />}
             {!!outcome.candidates.length && (
-              <div className="overflow-hidden rounded-xl border">
+              <div className="space-y-2">
+                <p className="text-xs text-muted-foreground xl:hidden">左右滑动查看其余列；手数和 C′ 在宽屏显示，概率 ITM 在更宽屏幕显示。</p>
+                <div className="overflow-hidden rounded-xl border">
                 <Table>
                   <TableHeader>
                     <TableRow>
+                      <TableHead className="sticky left-0 z-20 border-r bg-card">合约</TableHead>
                       <TableHead>方案</TableHead>
-                      <TableHead>合约</TableHead>
-                      <TableHead className="text-right">手数</TableHead>
+                      <TableHead className="hidden text-right xl:table-cell">手数</TableHead>
                       <TableHead className="text-right">净权利金</TableHead>
                       <TableHead className="text-right">B′</TableHead>
-                      <TableHead className="text-right">C′</TableHead>
+                      <TableHead className="hidden text-right xl:table-cell">C′</TableHead>
                       <TableHead className="text-right">每股降本</TableHead>
                       <TableHead className="text-right">年化</TableHead>
-                      <TableHead className="text-right">概率 ITM</TableHead>
+                      <TableHead className="hidden text-right 2xl:table-cell">概率 ITM</TableHead>
                       <TableHead>标签</TableHead>
                       <TableHead className="text-right">操作</TableHead>
                     </TableRow>
@@ -406,15 +409,15 @@ export function CostReduction({ accountId, campaigns, positions, initialCampaign
                       return (
                         <Fragment key={candidate.id}>
                           <TableRow>
+                            <TableCell className="sticky left-0 z-10 border-r bg-card num">{leg ? `${leg.expiry} ${leg.strike}${leg.right}` : '—'}</TableCell>
                             <TableCell>{kindLabels[candidate.kind]}</TableCell>
-                            <TableCell className="num">{leg ? `${leg.expiry} ${leg.strike}${leg.right}` : '—'}</TableCell>
-                            <TableCell className="num text-right">{leg?.qty ?? '—'}</TableCell>
+                            <TableCell className="hidden num text-right xl:table-cell">{leg?.qty ?? '—'}</TableCell>
                             <TableCell className="num text-right">{money(candidate.premiumTotal)}</TableCell>
                             <TableCell className="num text-right">{money(candidate.costBAfter)}</TableCell>
-                            <TableCell className="num text-right">{money(candidate.costCAfter)}</TableCell>
+                            <TableCell className="hidden num text-right xl:table-cell">{money(candidate.costCAfter)}</TableCell>
                             <TableCell className="num text-right">{money(candidate.costReductionPerShare)}</TableCell>
                             <TableCell className="num text-right">{percent(candidate.annualized)}</TableCell>
-                            <TableCell className="num text-right">{candidate.probItm == null ? '—' : percent(candidate.probItm)}</TableCell>
+                            <TableCell className="hidden num text-right 2xl:table-cell">{candidate.probItm == null ? '—' : percent(candidate.probItm)}</TableCell>
                             <TableCell>
                               <div className="scan-flags flex flex-wrap gap-1">
                                 {candidate.flags.map(flag => (
@@ -443,6 +446,7 @@ export function CostReduction({ accountId, campaigns, positions, initialCampaign
                     })}
                   </TableBody>
                 </Table>
+                </div>
               </div>
             )}
             <p className="footnote text-xs leading-relaxed text-muted-foreground">B′ 为期权到期作废后的成本；C′ 为立即计入未平仓权利金的成本。被行权与剩余持仓数字来自同一事件流的真实重放。</p>

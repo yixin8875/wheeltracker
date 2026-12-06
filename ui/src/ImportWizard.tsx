@@ -504,8 +504,9 @@ export function ImportWizard({ accountId, onCommitted, onOpenVisionSettings }: {
           <Button
             key={item.id}
             size="sm"
-            variant={mode === item.id ? 'secondary' : 'ghost'}
+            variant={mode === item.id ? 'outline' : 'ghost'}
             aria-pressed={mode === item.id}
+            className={mode === item.id ? 'font-medium shadow-xs' : undefined}
             disabled={busy}
             onClick={() => switchMode(item.id)}
           >

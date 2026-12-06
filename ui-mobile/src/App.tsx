@@ -11,6 +11,7 @@ import {
   SunMoonIcon,
   TrendingDownIcon,
   TrendingUpIcon,
+  TriangleAlert,
   UserIcon,
   type LucideIcon,
 } from 'lucide-react'
@@ -54,13 +55,23 @@ const FILTERS: { key: ExpiryFilter; label: string }[] = [
   { key: 'later', label: '更远' },
 ]
 
-function money(value: number | null | undefined, digits = 2) {
+function money(value: number | null | undefined) {
   if (value === null || value === undefined || !Number.isFinite(value)) return '—'
   const normalized = Object.is(value, -0) ? 0 : value
-  return normalized.toLocaleString('en-US', {
-    minimumFractionDigits: digits,
-    maximumFractionDigits: digits,
-  })
+  return new Intl.NumberFormat('en-US', {
+    style: 'currency',
+    currency: 'USD',
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(normalized)
+}
+
+function strike(value: number | null | undefined) {
+  if (value === null || value === undefined || !Number.isFinite(value)) return '—'
+  return `$${value.toLocaleString('en-US', {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 2,
+  })}`
 }
 
 function percent(value: number | null | undefined) {
@@ -75,7 +86,7 @@ function dteLabel(days: number) {
 }
 
 function rightLabel(right: string) {
-  return right.toUpperCase() === 'P' ? 'PUT' : 'CALL'
+  return right.toUpperCase() === 'P' ? 'Put' : 'Call'
 }
 
 function holdingsCost(campaigns: Campaign[], lot: Lot) {
@@ -131,7 +142,7 @@ function Segmented<T extends string>({
           variant={option.value === value ? 'secondary' : 'ghost'}
           aria-pressed={option.value === value}
           onClick={() => onChange(option.value)}
-          className="flex-1"
+          className={cn('flex-1', option.value === value && 'font-medium shadow-xs ring-1 ring-border')}
         >
           {option.label}
         </Button>
@@ -145,24 +156,19 @@ function ChipValue({ children }: { children: ReactNode }) {
 }
 
 function CampaignBadge({ campaign }: { campaign: Campaign }) {
-  if (campaign.status !== 'active') {
-    return (
+  const belowCost = campaign.status === 'active' && (campaign.safetyMargin ?? 0) < 0
+  return (
+    <span className="flex flex-wrap items-center gap-1">
       <Badge variant="secondary" size="sm">
         {statusLabel(campaign.status)}
       </Badge>
-    )
-  }
-  if ((campaign.safetyMargin ?? 0) < 0) {
-    return (
-      <Badge variant="warning" size="sm">
-        进行中
-      </Badge>
-    )
-  }
-  return (
-    <Badge variant="success" size="sm">
-      进行中
-    </Badge>
+      {belowCost && (
+        <Badge variant="warning" size="sm">
+          <TriangleAlert className="size-3" />
+          已跌破成本
+        </Badge>
+      )}
+    </span>
   )
 }
 
@@ -362,11 +368,25 @@ export default function App() {
               onClick={() => setTab(item.key)}
               aria-current={active ? 'page' : undefined}
               className={cn(
-                'h-auto flex-col gap-1 rounded-lg py-1.5 text-[11px] font-normal',
-                active ? 'text-foreground' : 'text-muted-foreground',
+                'relative h-auto flex-col gap-1 rounded-lg py-1.5 text-[11px]',
+                active ? 'font-medium text-foreground' : 'font-normal text-muted-foreground',
               )}
             >
-              <Icon className={cn('size-5', active ? 'opacity-100' : 'opacity-70')} />
+              <span
+                aria-hidden="true"
+                className={cn(
+                  'absolute inset-x-6 top-0 h-0.5 rounded-full bg-foreground transition-opacity',
+                  active ? 'opacity-100' : 'opacity-0',
+                )}
+              />
+              <span className="relative">
+                <Icon className={cn('size-5', active ? 'opacity-100' : 'opacity-70')} />
+                {item.key === 'expiry' && counts.overdue > 0 && (
+                  <span className="num absolute -right-2.5 -top-1.5 min-w-4 rounded-full bg-destructive px-1 text-center text-[11px] font-medium leading-4 text-white">
+                    {counts.overdue}
+                  </span>
+                )}
+              </span>
               {item.label}
             </Button>
           )
@@ -596,7 +616,7 @@ function Home({
                       </div>
                       {campaign.nextOption && (
                         <p className="mt-3 rounded-lg bg-muted/60 px-3 py-2 text-xs text-muted-foreground">
-                          下一张 {rightLabel(campaign.nextOption.right)} ${campaign.nextOption.strike} ·{' '}
+                          下一张 {rightLabel(campaign.nextOption.right)} {strike(campaign.nextOption.strike)} ·{' '}
                           {campaign.nextOption.expiry} · {dteLabel(campaign.nextOption.daysLeft)}
                         </p>
                       )}
@@ -715,7 +735,7 @@ function Expiry({
             variant={filter === item.key ? 'secondary' : 'outline'}
             aria-pressed={filter === item.key}
             onClick={() => setFilter(item.key)}
-            className="rounded-full"
+            className={cn('rounded-full', filter === item.key && 'font-medium shadow-xs ring-1 ring-border')}
           >
             {item.label}
             <ChipValue>{counts[item.key]}</ChipValue>
@@ -776,7 +796,7 @@ function PositionCard({
       </CardHeader>
       <CardPanel className="p-4 pt-0">
         <div className="grid grid-cols-3 gap-2 border-t pt-3">
-          <Figure label="行权价" value={`$${money(position.strike, 1)}`} />
+          <Figure label="行权价" value={strike(position.strike)} />
           <Figure label="到期" value={position.expiry} />
           <Figure
             label="净权利金"
@@ -886,7 +906,7 @@ function Profile({
             </div>
             <div className="flex items-center justify-between gap-3 py-2.5 text-sm">
               <span>版本</span>
-              <span className="num text-xs text-muted-foreground">0.6.0</span>
+              <span className="num text-xs text-muted-foreground">{__APP_VERSION__}</span>
             </div>
           </div>
         </CardPanel>

@@ -3,7 +3,7 @@ import * as echarts from 'echarts/core';
 import { ScatterChart } from 'echarts/charts';
 import { GridComponent, LegendComponent, TooltipComponent } from 'echarts/components';
 import { CanvasRenderer } from 'echarts/renderers';
-import { ScatterChartIcon } from 'lucide-react';
+import { ScatterChartIcon, TriangleAlert } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardDescription, CardHeader, CardPanel, CardTitle } from '@/components/ui/card';
@@ -174,7 +174,14 @@ export function CampaignCompare({ campaigns, entries, asOf }: { campaigns: Campa
                     <TableCell className="font-medium">{item.campaign.symbol}</TableCell>
                     <TableCell className="num text-xs">{item.campaign.startedAt} → {item.campaign.endedAt ?? '进行中'}</TableCell>
                     <TableCell className="num text-right">{item.days}</TableCell>
-                    <TableCell><Badge variant={item.campaign.status === 'active' ? 'warning' : 'secondary'} size="sm">{item.campaign.status === 'active' ? '进行中' : '已结束'}</Badge></TableCell>
+                    <TableCell>
+                      <div className="flex flex-wrap items-center gap-1">
+                        <Badge variant="secondary" size="sm">{item.campaign.status === 'active' ? '进行中' : '已结束'}</Badge>
+                        {item.campaign.status === 'active' && item.campaign.safetyMargin != null && item.campaign.safetyMargin < 0 && (
+                          <Badge variant="warning" size="sm"><TriangleAlert className="size-3" />已跌破成本</Badge>
+                        )}
+                      </div>
+                    </TableCell>
                     <TableCell className={`num text-right ${item.realized < 0 ? 'negative text-destructive-foreground' : 'positive text-success-foreground'}`}>{money(item.realized)}</TableCell>
                     <TableCell className="num text-right">{item.capital > 0 ? money(item.capital) : '—'}</TableCell>
                     <TableCell className="num text-right">{percent(item.returnPct)}</TableCell>

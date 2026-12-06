@@ -1,9 +1,10 @@
-import { useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { XIcon } from 'lucide-react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
+import { ConfirmDiscard } from './ConfirmDiscard'
 import { useSheetFocus } from '@/lib/use-sheet-focus'
 import {
   addEvent,
@@ -55,6 +56,9 @@ const KIND_LABEL: Record<string, string> = Object.fromEntries(
 
 const FIELD_INPUT = 'h-10 [&_input]:h-full [&_input]:leading-10'
 
+type FieldKey = 'symbol' | 'date' | 'expiry' | 'strike' | 'qty' | 'price' | 'amount'
+const FIELD_ORDER: FieldKey[] = ['symbol', 'date', 'expiry', 'strike', 'qty', 'price', 'amount']
+
 function isOption(kind: EntryKind) {
   return kind.startsWith('option_')
 }
@@ -71,10 +75,12 @@ function number(value: string) {
 function Field({
   label,
   wide,
+  error,
   children,
 }: {
   label: string
   wide?: boolean
+  error?: string
   children: ReactNode
 }) {
   return (
@@ -86,6 +92,7 @@ function Field({
     >
       <span>{label}</span>
       {children}
+      {error && <span className="text-[11px] leading-tight text-destructive-foreground">{error}</span>}
     </label>
   )
 }
@@ -119,30 +126,90 @@ export default function EntrySheet({
   onClose,
   onSaved,
 }: Props) {
-  const [kind, setKind] = useState<EntryKind>(preset?.kind ?? 'option_open_short')
-  const [right, setRight] = useState<'P' | 'C'>(
-    (preset?.position?.right as 'P' | 'C') ?? 'P',
-  )
-  const [symbol, setSymbol] = useState(preset?.position?.symbol ?? '')
-  const [date, setDate] = useState(today)
-  const [qty, setQty] = useState(preset?.position ? String(preset.position.openQty) : '1')
+  const [initial] = useState(() => ({
+    kind: (preset?.kind ?? 'option_open_short') as EntryKind,
+    right: ((preset?.position?.right as 'P' | 'C') ?? 'P') as 'P' | 'C',
+    symbol: preset?.position?.symbol ?? '',
+    date: today,
+    qty: preset?.position ? String(preset.position.openQty) : '1',
+    expiry: preset?.position?.expiry ?? '',
+    strike: preset?.position ? String(preset.position.strike) : '',
+  }))
+  const [kind, setKind] = useState<EntryKind>(initial.kind)
+  const [right, setRight] = useState<'P' | 'C'>(initial.right)
+  const [symbol, setSymbol] = useState(initial.symbol)
+  const [date, setDate] = useState(initial.date)
+  const [qty, setQty] = useState(initial.qty)
   const [price, setPrice] = useState('')
   const [fees, setFees] = useState('0')
   const [amount, setAmount] = useState('')
-  const [expiry, setExpiry] = useState(preset?.position?.expiry ?? '')
-  const [strike, setStrike] = useState(
-    preset?.position ? String(preset.position.strike) : '',
-  )
+  const [expiry, setExpiry] = useState(initial.expiry)
+  const [strike, setStrike] = useState(initial.strike)
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [attempted, setAttempted] = useState(false)
+  const [fieldErrors, setFieldErrors] = useState<Partial<Record<FieldKey, string>>>({})
+  const [confirmExit, setConfirmExit] = useState(false)
   const sheetRef = useRef<HTMLElement>(null)
-  useSheetFocus(sheetRef, onClose)
 
   const option = isOption(kind)
   const cash = isCash(kind)
   const amountOnly = kind === 'fee' || kind === 'interest' || kind === 'adjustment'
   const shares = kind === 'shares_buy' || kind === 'shares_sell'
+
+  const validate = () => {
+    const next: Partial<Record<FieldKey, string>> = {}
+    if (!date) next.date = '请选择日期。'
+    if (!cash && !amountOnly && !symbol.trim()) next.symbol = '请填写标的代码。'
+    if (option) {
+      if (!expiry) next.expiry = '请选择到期日。'
+      if (!strike || number(strike) <= 0) next.strike = '请输入有效行权价。'
+      if (!qty || !Number.isInteger(number(qty)) || number(qty) <= 0) next.qty = '手数需为正整数。'
+      if ((kind === 'option_open_short' || kind === 'option_close') && (price === '' || number(price) < 0)) {
+        next.price = '请输入权利金。'
+      }
+    }
+    if (shares) {
+      if (!qty || !Number.isInteger(number(qty)) || number(qty) <= 0) next.qty = '股数需为正整数。'
+      if (price === '' || number(price) <= 0) next.price = '请输入成交价。'
+    }
+    if (kind === 'dividend' && (price === '' || number(price) < 0)) {
+      next.price = '请输入每股分红。'
+    }
+    if (cash && (amount === '' || number(amount) <= 0)) next.amount = '请输入金额。'
+    if (amountOnly && amount === '') next.amount = '请输入金额。'
+    return next
+  }
+
+  const dirty =
+    kind !== initial.kind ||
+    right !== initial.right ||
+    symbol !== initial.symbol ||
+    date !== initial.date ||
+    qty !== initial.qty ||
+    expiry !== initial.expiry ||
+    strike !== initial.strike ||
+    price !== '' ||
+    fees !== '0' ||
+    amount !== '' ||
+    note !== ''
+
+  const requestClose = () => {
+    if (confirmExit) {
+      setConfirmExit(false)
+      return
+    }
+    if (dirty) setConfirmExit(true)
+    else onClose()
+  }
+
+  useSheetFocus(sheetRef, requestClose)
+
+  useEffect(() => {
+    if (!attempted) return
+    setFieldErrors(validate())
+  }, [attempted, kind, symbol, date, expiry, strike, qty, price, amount])
 
   const preview = useMemo(() => {
     const multiplier = 100
@@ -155,8 +222,14 @@ export default function EntrySheet({
 
   const submit = async () => {
     setError('')
-    if (!cash && !amountOnly && !symbol.trim()) {
-      setError('请填写标的代码。')
+    setAttempted(true)
+    const next = validate()
+    setFieldErrors(next)
+    const first = FIELD_ORDER.find((key) => next[key])
+    if (first) {
+      sheetRef.current
+        ?.querySelector<HTMLElement>(`[data-field="${first}"]`)
+        ?.focus()
       return
     }
     const req: NewEventReq = {
@@ -188,7 +261,7 @@ export default function EntrySheet({
   return (
     <div
       className="fixed inset-0 z-40 flex animate-in items-end justify-center bg-black/40 backdrop-blur-sm duration-150 fade-in-0"
-      onClick={onClose}
+      onClick={requestClose}
       role="presentation"
     >
       <section
@@ -200,39 +273,63 @@ export default function EntrySheet({
         aria-label="记一笔"
         onClick={(event) => event.stopPropagation()}
       >
-        <span
-          aria-hidden="true"
-          className="mx-auto mb-1 block h-1 w-9 rounded-full bg-border"
-        />
         <header className="sticky top-0 z-10 -mx-4 flex items-center justify-between gap-3 border-b bg-background px-4 py-2.5">
           <h2 className="font-heading text-base font-semibold">记一笔</h2>
-          <Button variant="ghost" size="icon-sm" onClick={onClose} aria-label="关闭">
+          <Button variant="ghost" size="icon-sm" onClick={requestClose} aria-label="关闭">
             <XIcon />
           </Button>
         </header>
 
+        {confirmExit ? (
+          <ConfirmDiscard
+            title="放弃这次录入？"
+            description="已经填写的内容不会保存。"
+            onKeep={() => setConfirmExit(false)}
+            onDiscard={onClose}
+          />
+        ) : (
         <div className="mt-4 flex flex-col gap-4">
-          <div className="flex flex-wrap gap-1.5" role="group" aria-label="期权操作">
-            {OPTION_ACTIONS.map((action) => (
-              <ChipButton
-                key={action.kind}
-                active={kind === action.kind}
-                onClick={() => setKind(action.kind)}
-              >
-                {action.label}
-              </ChipButton>
-            ))}
+          <div className="flex flex-col gap-1.5">
+            <span className="text-[11px] font-medium text-muted-foreground">期权</span>
+            <div className="flex flex-wrap gap-1.5" role="group" aria-label="期权操作">
+              {OPTION_ACTIONS.map((action) => (
+                <ChipButton
+                  key={action.kind}
+                  active={kind === action.kind}
+                  onClick={() => setKind(action.kind)}
+                >
+                  {action.label}
+                </ChipButton>
+              ))}
+            </div>
           </div>
-          <div className="flex flex-wrap gap-1.5" role="group" aria-label="股票与现金">
-            {[...SHARE_ACTIONS, ...OTHER_ACTIONS].map((action) => (
-              <ChipButton
-                key={action.kind}
-                active={kind === action.kind}
-                onClick={() => setKind(action.kind)}
-              >
-                {action.label}
-              </ChipButton>
-            ))}
+          <div className="flex flex-col gap-1.5">
+            <span className="text-[11px] font-medium text-muted-foreground">股票</span>
+            <div className="flex flex-wrap gap-1.5" role="group" aria-label="股票操作">
+              {SHARE_ACTIONS.map((action) => (
+                <ChipButton
+                  key={action.kind}
+                  active={kind === action.kind}
+                  onClick={() => setKind(action.kind)}
+                >
+                  {action.label}
+                </ChipButton>
+              ))}
+            </div>
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <span className="text-[11px] font-medium text-muted-foreground">现金与其他</span>
+            <div className="flex flex-wrap gap-1.5" role="group" aria-label="现金与其他操作">
+              {OTHER_ACTIONS.map((action) => (
+                <ChipButton
+                  key={action.kind}
+                  active={kind === action.kind}
+                  onClick={() => setKind(action.kind)}
+                >
+                  {action.label}
+                </ChipButton>
+              ))}
+            </div>
           </div>
 
           {option && (
@@ -264,7 +361,7 @@ export default function EntrySheet({
 
           <div className="grid grid-cols-2 gap-3">
             {!cash && !amountOnly && (
-              <Field label="标的" wide>
+              <Field label="标的" wide error={fieldErrors.symbol}>
                 <Input
                   className={FIELD_INPUT}
                   value={symbol}
@@ -272,29 +369,35 @@ export default function EntrySheet({
                   placeholder="AAPL"
                   autoCapitalize="characters"
                   inputMode="text"
+                  data-field="symbol"
+                  aria-invalid={Boolean(fieldErrors.symbol)}
                 />
               </Field>
             )}
-            <Field label="日期">
+            <Field label="日期" error={fieldErrors.date}>
               <Input
                 className={FIELD_INPUT}
                 type="date"
                 value={date}
                 onChange={(event) => setDate(event.target.value)}
+                data-field="date"
+                aria-invalid={Boolean(fieldErrors.date)}
               />
             </Field>
 
             {option && (
               <>
-                <Field label="到期日">
+                <Field label="到期日" error={fieldErrors.expiry}>
                   <Input
                     className={FIELD_INPUT}
                     type="date"
                     value={expiry}
                     onChange={(event) => setExpiry(event.target.value)}
+                    data-field="expiry"
+                    aria-invalid={Boolean(fieldErrors.expiry)}
                   />
                 </Field>
-                <Field label="行权价">
+                <Field label="行权价" error={fieldErrors.strike}>
                   <Input
                     className={FIELD_INPUT}
                     type="number"
@@ -302,6 +405,8 @@ export default function EntrySheet({
                     value={strike}
                     onChange={(event) => setStrike(event.target.value)}
                     placeholder="150"
+                    data-field="strike"
+                    aria-invalid={Boolean(fieldErrors.strike)}
                   />
                 </Field>
               </>
@@ -309,16 +414,18 @@ export default function EntrySheet({
 
             {(option || shares) && (
               <>
-                <Field label={option ? '手数' : '股数'}>
+                <Field label={option ? '手数' : '股数'} error={fieldErrors.qty}>
                   <Input
                     className={FIELD_INPUT}
                     type="number"
                     inputMode="numeric"
                     value={qty}
                     onChange={(event) => setQty(event.target.value)}
+                    data-field="qty"
+                    aria-invalid={Boolean(fieldErrors.qty)}
                   />
                 </Field>
-                <Field label={option ? '权利金 / 股' : '成交价'}>
+                <Field label={option ? '权利金 / 股' : '成交价'} error={fieldErrors.price}>
                   <Input
                     className={FIELD_INPUT}
                     type="number"
@@ -326,6 +433,8 @@ export default function EntrySheet({
                     value={price}
                     onChange={(event) => setPrice(event.target.value)}
                     placeholder="0.00"
+                    data-field="price"
+                    aria-invalid={Boolean(fieldErrors.price)}
                   />
                 </Field>
                 <Field label="费用">
@@ -351,20 +460,22 @@ export default function EntrySheet({
                     onChange={(event) => setQty(event.target.value)}
                   />
                 </Field>
-                <Field label="每股分红">
+                <Field label="每股分红" error={fieldErrors.price}>
                   <Input
                     className={FIELD_INPUT}
                     type="number"
                     inputMode="decimal"
                     value={price}
                     onChange={(event) => setPrice(event.target.value)}
+                    data-field="price"
+                    aria-invalid={Boolean(fieldErrors.price)}
                   />
                 </Field>
               </>
             )}
 
             {(cash || amountOnly) && (
-              <Field label="金额">
+              <Field label="金额" error={fieldErrors.amount}>
                 <Input
                   className={FIELD_INPUT}
                   type="number"
@@ -372,6 +483,8 @@ export default function EntrySheet({
                   value={amount}
                   onChange={(event) => setAmount(event.target.value)}
                   placeholder="0.00"
+                  data-field="amount"
+                  aria-invalid={Boolean(fieldErrors.amount)}
                 />
               </Field>
             )}
@@ -416,6 +529,7 @@ export default function EntrySheet({
             {busy ? '保存中…' : '保存'}
           </Button>
         </div>
+        )}
       </section>
     </div>
   )

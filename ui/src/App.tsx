@@ -62,17 +62,19 @@ const ACCOUNT_KEY = 'wheel.account';
 type Page = 'dashboard' | 'positions' | 'cost' | 'watchlist' | 'ledger' | 'audit' | 'entry' | 'import' | 'overview' | 'holdings' | 'expiry' | 'calendar' | 'reports' | 'market' | 'settings' | 'detail';
 type ReportTab = 'income' | 'annual' | 'compare';
 const navigation: NavGroup[] = [
-  { id: 'daily', title: '日常', items: [
+  { id: 'daily', title: '今日', items: [
     { id: 'dashboard', label: '仪表盘', icon: LayoutDashboard },
     { id: 'positions', label: '当前持仓', icon: Layers },
+    { id: 'expiry', label: '到期处理', icon: AlarmClock },
+  ] },
+  { id: 'analysis', title: '分析', items: [
     { id: 'scan', label: '扫描', icon: Radar },
+    { id: 'reports', label: '报告', icon: ChartColumn },
   ] },
   { id: 'books', title: '账本', items: [
     { id: 'ledger', label: '收租台账', icon: BookOpen },
   ] },
-  { id: 'review', title: '复盘', items: [
-    { id: 'reports', label: '报告', icon: ChartColumn },
-    { id: 'expiry', label: '到期处理', icon: AlarmClock },
+  { id: 'accounts', title: '账户', items: [
     { id: 'overview', label: '总览', icon: Wallet },
   ] },
 ];
@@ -442,7 +444,7 @@ export default function App() {
               <Separator orientation="vertical" className="!h-5" />
               <div className="min-w-0 flex-1">
                 <p className="num truncate text-xs text-muted-foreground">{asOf} · {currentAccount?.name ?? '默认账户'} · 美东交易日</p>
-                <h1 className="truncate font-heading text-base leading-tight font-semibold">{title}</h1>
+                <h1 className="truncate font-heading text-xl leading-tight font-semibold tracking-tight">{title}</h1>
               </div>
               <div className="flex items-center gap-2">
                 <Button aria-label="全局搜索" title="全局搜索（Ctrl+K）" variant="ghost" size="icon" onClick={() => setSearchOpen(true)}>
@@ -1006,9 +1008,10 @@ function ViewSwitch<T extends string>({ value, options, onChange, label }: {
         <Button
           key={option.value}
           size="sm"
-          variant={option.value === value ? 'secondary' : 'ghost'}
+          variant={option.value === value ? 'outline' : 'ghost'}
           aria-pressed={option.value === value}
           onClick={() => onChange(option.value)}
+          className={option.value === value ? 'font-medium shadow-xs' : undefined}
         >
           {option.label}
         </Button>
@@ -1052,11 +1055,17 @@ function CampaignCard({ campaign: c, quote, note, onOpen, variant = 'row' }: { c
     <article className={`campaign-card rounded-2xl border bg-card p-4 shadow-xs/5 transition-colors${variant === 'panel' ? ' panel-card' : ''}`}>
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <div className="symbol-title flex items-center gap-2">
+          <div className="symbol-title flex flex-wrap items-center gap-2">
             <h2 className="font-heading text-lg font-semibold">{c.symbol}</h2>
-            <Badge variant={c.status === 'active' ? 'warning' : 'secondary'} size="sm">
+            <Badge variant="secondary" size="sm">
               {c.status === 'active' ? '进行中' : '已结束'}
             </Badge>
+            {c.status === 'active' && c.safetyMargin != null && c.safetyMargin < 0 && (
+              <Badge variant="warning" size="sm">
+                <TriangleAlert className="size-3" />
+                已跌破成本
+              </Badge>
+            )}
           </div>
           <p className="campaign-meta mt-1 text-xs text-muted-foreground">
             {c.shares ? `持有 ${c.shares} 股` : c.status === 'closed' ? '战役已结算' : '建仓前收租'}

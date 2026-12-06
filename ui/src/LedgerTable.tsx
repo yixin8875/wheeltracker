@@ -1,10 +1,11 @@
-import { useState } from 'react';
-import { DownloadIcon, FileSpreadsheetIcon } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { ArrowDownIcon, ArrowUpDownIcon, ArrowUpIcon, DownloadIcon, FileSpreadsheetIcon } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { NativeSelect } from '@/components/native-select';
+import { cn } from '@/lib/utils';
 import type { Entry } from './types';
 import { downloadCsv, labels, money, percent } from './lib';
 import { exportLedger } from './export';
@@ -16,9 +17,64 @@ const statusTone: Record<string, 'warning' | 'secondary' | 'info' | 'outline'> =
   assigned: 'info',
 };
 
+type SortKey = 'openedAt' | 'contract' | 'premiumGross' | 'netPremium' | 'collateral' | 'daysHeld' | 'annualizedReturn';
+type SortState = { key: SortKey; dir: 1 | -1 };
+
+function sortValue(entry: Entry, key: SortKey): string | number | null {
+  return entry[key] ?? null;
+}
+
+function SortHead({ label, column, sort, onSort, className }: {
+  label: string;
+  column: SortKey;
+  sort: SortState | null;
+  onSort: (key: SortKey) => void;
+  className?: string;
+}) {
+  const active = sort?.key === column;
+  return (
+    <TableHead
+      aria-sort={active ? (sort.dir === 1 ? 'ascending' : 'descending') : 'none'}
+      className={className}
+    >
+      <button
+        type="button"
+        onClick={() => onSort(column)}
+        className={cn(
+          'inline-flex items-center gap-1 rounded-sm outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring',
+          active && 'text-foreground',
+        )}
+      >
+        {label}
+        {active
+          ? sort.dir === 1 ? <ArrowUpIcon className="size-3" /> : <ArrowDownIcon className="size-3" />
+          : <ArrowUpDownIcon className="size-3 opacity-50" />}
+      </button>
+    </TableHead>
+  );
+}
+
 export function LedgerTable({ entries, openCampaign }: { entries: Entry[]; openCampaign: (id: string) => void }) {
   const [symbol, setSymbol] = useState(''); const [status, setStatus] = useState(''); const [right, setRight] = useState(''); const [from, setFrom] = useState(''); const [until, setUntil] = useState('');
+  const [sort, setSort] = useState<SortState | null>(null);
   const filtered = entries.filter(entry => entry.symbol.includes(symbol.trim().toUpperCase()) && (!status || entry.status === status) && (!right || entry.right === right) && (!from || entry.openedAt >= from) && (!until || entry.openedAt <= until));
+  const sorted = useMemo(() => {
+    if (!sort) return filtered;
+    return [...filtered].sort((left, rightEntry) => {
+      const leftValue = sortValue(left, sort.key);
+      const rightValue = sortValue(rightEntry, sort.key);
+      if (leftValue == null && rightValue == null) return 0;
+      if (leftValue == null) return 1;
+      if (rightValue == null) return -1;
+      const order = typeof leftValue === 'number' && typeof rightValue === 'number'
+        ? leftValue - rightValue
+        : String(leftValue).localeCompare(String(rightValue), 'zh-CN');
+      return order * sort.dir;
+    });
+  }, [filtered, sort]);
+  const toggleSort = (key: SortKey) => setSort(current => current?.key === key
+    ? { key, dir: current.dir === 1 ? -1 : 1 }
+    : { key, dir: 1 });
   const exportRows = () => downloadCsv('wheel-ledger.csv', [
     ['开仓日期', '平仓日期', '标的', '合约', '方向', '手数', '每手股数', '状态', '毛权利金', '平仓成本', '费用', '净权利金', '占用资金', '天数', '年化收益率', '战役'],
     ...filtered.map(entry => [entry.openedAt, entry.closedAt, entry.symbol, entry.contract, entry.right, entry.qty, entry.multiplier, labels[entry.status], entry.premiumGross, entry.closeCost, entry.fees, entry.netPremium, entry.collateral, entry.daysHeld, entry.annualizedReturn, entry.campaignId]),
@@ -72,39 +128,40 @@ export function LedgerTable({ entries, openCampaign }: { entries: Entry[]; openC
         </label>
       </div>
 
+      <p className="text-xs text-muted-foreground xl:hidden">左右滑动查看其余列；每手股数、费用和占用资金在宽屏显示。</p>
       <div className="overflow-hidden rounded-xl border bg-card">
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>开仓日期</TableHead>
-              <TableHead>合约</TableHead>
+              <SortHead label="合约" column="contract" sort={sort} onSort={toggleSort} className="sticky left-0 z-20 border-r bg-card" />
+              <SortHead label="开仓日期" column="openedAt" sort={sort} onSort={toggleSort} />
               <TableHead className="text-right">手数</TableHead>
-              <TableHead className="text-right">每手股数</TableHead>
+              <TableHead className="hidden text-right xl:table-cell">每手股数</TableHead>
               <TableHead>状态</TableHead>
-              <TableHead className="text-right">毛权利金</TableHead>
+              <SortHead label="毛权利金" column="premiumGross" sort={sort} onSort={toggleSort} className="text-right" />
               <TableHead className="text-right">平仓成本</TableHead>
-              <TableHead className="text-right">费用</TableHead>
-              <TableHead className="text-right">净权利金</TableHead>
-              <TableHead className="text-right">占用资金</TableHead>
-              <TableHead className="text-right">天数</TableHead>
-              <TableHead className="text-right">年化</TableHead>
+              <TableHead className="hidden text-right xl:table-cell">费用</TableHead>
+              <SortHead label="净权利金" column="netPremium" sort={sort} onSort={toggleSort} className="text-right" />
+              <SortHead label="占用资金" column="collateral" sort={sort} onSort={toggleSort} className="hidden text-right xl:table-cell" />
+              <SortHead label="天数" column="daysHeld" sort={sort} onSort={toggleSort} className="text-right" />
+              <SortHead label="年化" column="annualizedReturn" sort={sort} onSort={toggleSort} className="text-right" />
             </TableRow>
           </TableHeader>
           <TableBody>
-            {filtered.map(entry => (
+            {sorted.map(entry => (
               <TableRow key={entry.id}>
-                <TableCell>{entry.openedAt}</TableCell>
-                <TableCell>
+                <TableCell className="sticky left-0 z-10 border-r bg-card">
                   <Button variant="link" size="sm" className="h-auto p-0 font-medium" onClick={() => openCampaign(entry.campaignId)}>{entry.contract}</Button>
                 </TableCell>
+                <TableCell>{entry.openedAt}</TableCell>
                 <TableCell className="num text-right">{entry.qty}</TableCell>
-                <TableCell className="num text-right">{entry.multiplier}</TableCell>
+                <TableCell className="hidden num text-right xl:table-cell">{entry.multiplier}</TableCell>
                 <TableCell><Badge variant={statusTone[entry.status] ?? 'secondary'} size="sm">{labels[entry.status]}</Badge></TableCell>
                 <TableCell className="num text-right">{money(entry.premiumGross)}</TableCell>
                 <TableCell className="num text-right">{money(entry.closeCost)}</TableCell>
-                <TableCell className="num text-right">{money(entry.fees)}</TableCell>
+                <TableCell className="hidden num text-right xl:table-cell">{money(entry.fees)}</TableCell>
                 <TableCell className={`num text-right ${entry.netPremium < 0 ? 'text-destructive-foreground' : ''}`}>{money(entry.netPremium)}</TableCell>
-                <TableCell className="num text-right">{money(entry.collateral)}</TableCell>
+                <TableCell className="hidden num text-right xl:table-cell">{money(entry.collateral)}</TableCell>
                 <TableCell className="num text-right">{entry.daysHeld ?? '—'}</TableCell>
                 <TableCell className={`num text-right ${entry.annualizedReturn != null && entry.annualizedReturn < 0 ? 'text-destructive-foreground' : ''}`}>{percent(entry.annualizedReturn)}</TableCell>
               </TableRow>
