@@ -635,7 +635,7 @@ export function ImportWizard({ accountId, onCommitted, onOpenVisionSettings }: {
                   />
                 </label>
                 <div
-                  className="vision-paste grid cursor-text place-items-center gap-1.5 rounded-xl border border-dashed bg-muted/20 px-4 py-6 text-center text-sm text-muted-foreground outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/24"
+                  className="vision-paste grid cursor-text place-items-center gap-1.5 rounded-xl border border-dashed bg-muted/20 px-4 py-6 text-center text-sm text-muted-foreground outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring"
                   tabIndex={0}
                   role="button"
                   aria-label="粘贴截图"
@@ -890,7 +890,8 @@ export function ImportWizard({ accountId, onCommitted, onOpenVisionSettings }: {
                       <TableCell><Badge variant={STATUS_TONE[row.status]} size="sm">{STATUS[row.status]}</Badge></TableCell>
                       <TableCell>
                         <NativeSelect
-                          className="h-7 min-w-36 text-xs"
+                          className="min-w-36"
+                          selectClassName="h-7 text-xs"
                           aria-label={`第 ${row.rowNumber} 行类型`}
                           value={row.event?.kind ?? ''}
                           disabled={!row.event || busy}
@@ -944,7 +945,8 @@ export function ImportWizard({ accountId, onCommitted, onOpenVisionSettings }: {
                                 onChange={event => updateEvent(row.rowNumber, { strike: event.target.value === '' ? null : numberValue(event.target.value) })}
                               />
                               <NativeSelect
-                                className="h-7 w-16 text-xs"
+                                className="w-16 shrink-0"
+                                selectClassName="h-7 text-xs"
                                 aria-label={`第 ${row.rowNumber} 行看涨看跌`}
                                 value={row.event.right ?? ''}
                                 disabled={busy}

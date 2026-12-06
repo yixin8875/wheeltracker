@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useMemo, useRef, useState, type ReactNode } from 'react'
 import { XIcon } from 'lucide-react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
+import { useSheetFocus } from '@/lib/use-sheet-focus'
 import {
   addEvent,
   type EntryKind,
@@ -135,14 +136,8 @@ export default function EntrySheet({
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [onClose])
+  const sheetRef = useRef<HTMLElement>(null)
+  useSheetFocus(sheetRef, onClose)
 
   const option = isOption(kind)
   const cash = isCash(kind)
@@ -197,7 +192,9 @@ export default function EntrySheet({
       role="presentation"
     >
       <section
-        className="max-h-[92dvh] w-full max-w-[30rem] animate-in overflow-y-auto rounded-t-2xl border bg-background p-4 pb-[calc(1.5rem+env(safe-area-inset-bottom))] shadow-xl duration-300 fade-in-0 slide-in-from-bottom-6"
+        ref={sheetRef}
+        tabIndex={-1}
+        className="max-h-[92dvh] w-full max-w-[30rem] animate-in overflow-y-auto overscroll-contain rounded-t-2xl border bg-background p-4 pb-[calc(1.5rem+env(safe-area-inset-bottom))] shadow-xl outline-none duration-300 fade-in-0 slide-in-from-bottom-6"
         role="dialog"
         aria-modal="true"
         aria-label="记一笔"

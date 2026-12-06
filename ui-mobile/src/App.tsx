@@ -418,6 +418,13 @@ function Home({
 }) {
   const { summary, campaigns, positions } = data
   const urgent = positions.filter((position) => position.daysLeft <= 3)
+  const nextCampaign = [...campaigns]
+    .filter((campaign) => campaign.status === 'active')
+    .sort((left, right) => {
+      const leftDays = left.nextOption?.daysLeft ?? Number.POSITIVE_INFINITY
+      const rightDays = right.nextOption?.daysLeft ?? Number.POSITIVE_INFINITY
+      return leftDays - rightDays
+    })[0]
   return (
     <>
       <Card>
@@ -432,6 +439,26 @@ function Home({
           <p className="num text-3xl font-semibold tracking-tight">{money(summary.premiumRealized)}</p>
         </CardHeader>
         <CardPanel className="p-4 pt-0">
+          {nextCampaign && (
+            <div className="mb-3 flex items-center justify-between gap-3 rounded-lg bg-muted/50 px-3 py-2 text-xs">
+              <span className="min-w-0 truncate text-muted-foreground">
+                {nextCampaign.symbol}
+                {nextCampaign.nextOption
+                  ? ` · ${nextCampaign.nextOption.expiry} 到期`
+                  : ` · ${nextCampaign.shares} 股`}
+              </span>
+              <span className="shrink-0 text-muted-foreground">
+                {nextCampaign.shares > 0 ? '有效成本' : '已落袋'}{' '}
+                <strong className="num text-sm font-semibold text-foreground">
+                  {money(
+                    nextCampaign.shares > 0
+                      ? nextCampaign.costB
+                      : nextCampaign.premiumRealized,
+                  )}
+                </strong>
+              </span>
+            </div>
+          )}
           <div className="grid grid-cols-3 gap-2 border-t pt-3">
             <Figure label="未平仓" value={money(summary.premiumOpen)} />
             <Figure label="Put 义务" value={money(summary.collateral)} />
@@ -486,6 +513,14 @@ function Home({
             {campaigns.length}
           </Badge>
         </div>
+        <details className="rounded-xl border bg-muted/30 px-3 py-2.5 text-xs text-muted-foreground">
+          <summary className="cursor-pointer select-none font-medium text-foreground">成本口径</summary>
+          <div className="mt-2 space-y-1.5 leading-relaxed">
+            <p><span className="text-foreground">有效成本</span>：持股成本扣除已落袋权利金，是当前的成本线。</p>
+            <p><span className="text-foreground">纯股票</span>：只按买入价计算，不扣权利金。</p>
+            <p><span className="text-foreground">含未平仓</span>：再扣除尚未到期的权利金，是最乐观的成本。</p>
+          </div>
+        </details>
         {campaigns.length === 0 && (
           <Empty className="rounded-2xl border border-dashed py-10">
             <EmptyHeader>
@@ -496,50 +531,80 @@ function Home({
         )}
         {campaigns.length > 0 && (
           <div className="flex flex-col gap-2.5">
-            {campaigns.map((campaign) => (
-              <Card key={campaign.id}>
-                <CardHeader className="gap-1 p-4 pb-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex min-w-0 items-center gap-2">
-                      <CardTitle className="truncate text-base">{campaign.symbol}</CardTitle>
-                      <CampaignBadge campaign={campaign} />
-                    </div>
-                    <span className="num shrink-0 text-xs text-muted-foreground">
-                      {campaign.shares} 股
-                    </span>
-                  </div>
-                </CardHeader>
-                <CardPanel className="p-4 pt-0">
-                  <div className="grid grid-cols-3 gap-2 border-t pt-3">
-                    <Figure label="成本 B" value={money(campaign.costB)} />
-                    <Figure label="成本 A" value={money(campaign.costA)} />
-                    <Figure label="成本 C′" value={money(campaign.costC)} />
-                  </div>
-                  <div className="mt-3 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
-                    <span>已落袋 {money(campaign.premiumRealized)}</span>
-                    <span>未平仓 {money(campaign.premiumOpen)}</span>
-                    {campaign.safetyMargin !== null && (
-                      <span
-                        className={cn(
-                          'num',
-                          campaign.safetyMargin < 0
-                            ? 'text-destructive-foreground'
-                            : 'text-success-foreground',
-                        )}
-                      >
-                        安全边际 {percent(campaign.safetyMargin)}
+            {campaigns.map((campaign) => {
+              const primary = campaign.status === 'closed'
+                ? campaign.realizedPnl
+                : campaign.shares > 0
+                  ? campaign.costB
+                  : campaign.premiumRealized
+              const primaryLabel = campaign.status === 'closed'
+                ? '已实现盈亏'
+                : campaign.shares > 0
+                  ? '有效成本 / 股'
+                  : '累计已落袋'
+              return (
+                <Card key={campaign.id}>
+                  <CardHeader className="gap-1 p-4 pb-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex min-w-0 items-center gap-2">
+                        <CardTitle className="truncate text-base">{campaign.symbol}</CardTitle>
+                        <CampaignBadge campaign={campaign} />
+                      </div>
+                      <span className="num shrink-0 text-xs text-muted-foreground">
+                        {campaign.shares} 股
                       </span>
-                    )}
-                  </div>
-                  {campaign.nextOption && (
-                    <p className="mt-3 rounded-lg bg-muted/60 px-3 py-2 text-xs text-muted-foreground">
-                      下一张 {rightLabel(campaign.nextOption.right)} ${campaign.nextOption.strike} ·{' '}
-                      {campaign.nextOption.expiry} · {dteLabel(campaign.nextOption.daysLeft)}
-                    </p>
-                  )}
-                </CardPanel>
-              </Card>
-            ))}
+                    </div>
+                  </CardHeader>
+                  <CardPanel className="p-4 pt-0">
+                    <div className="border-t pt-3">
+                      <div className="flex items-end justify-between gap-3">
+                        <div className="min-w-0">
+                          <p className="text-[11px] text-muted-foreground">{primaryLabel}</p>
+                          <p className="num mt-0.5 text-2xl font-semibold tracking-tight">
+                            {money(primary)}
+                          </p>
+                          {campaign.costB != null && campaign.costB <= 0 && (
+                            <p className="text-[11px] text-success-foreground">成本已归零</p>
+                          )}
+                        </div>
+                        <div className="grid shrink-0 gap-0.5 text-right text-[11px] text-muted-foreground">
+                          <p>
+                            纯股票{' '}
+                            <span className="num text-foreground">{money(campaign.costA)}</span>
+                          </p>
+                          <p>
+                            含未平仓{' '}
+                            <span className="num text-foreground">{money(campaign.costC)}</span>
+                          </p>
+                        </div>
+                      </div>
+                      <div className="mt-3 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
+                        <span>已落袋 {money(campaign.premiumRealized)}</span>
+                        <span>未平仓 {money(campaign.premiumOpen)}</span>
+                        {campaign.safetyMargin !== null && (
+                          <span
+                            className={cn(
+                              'num',
+                              campaign.safetyMargin < 0
+                                ? 'text-destructive-foreground'
+                                : 'text-success-foreground',
+                            )}
+                          >
+                            安全边际 {percent(campaign.safetyMargin)}
+                          </span>
+                        )}
+                      </div>
+                      {campaign.nextOption && (
+                        <p className="mt-3 rounded-lg bg-muted/60 px-3 py-2 text-xs text-muted-foreground">
+                          下一张 {rightLabel(campaign.nextOption.right)} ${campaign.nextOption.strike} ·{' '}
+                          {campaign.nextOption.expiry} · {dteLabel(campaign.nextOption.daysLeft)}
+                        </p>
+                      )}
+                    </div>
+                  </CardPanel>
+                </Card>
+              )
+            })}
           </div>
         )}
       </section>
@@ -595,7 +660,7 @@ function Holdings({
               </CardHeader>
               <CardPanel className="p-4 pt-0">
                 <div className="grid grid-cols-3 gap-2 border-t pt-3">
-                  <Figure label="成本 / 股" value={money(holdingsCost(campaigns, lot))} />
+                  <Figure label="有效成本" value={money(holdingsCost(campaigns, lot))} />
                   <Figure label="买入价" value={money(lot.costPerShare)} />
                   <Figure label="建仓日" value={lot.openedAt} />
                 </div>

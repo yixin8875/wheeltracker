@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { RefreshCwIcon, XIcon } from 'lucide-react'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Card, CardDescription, CardHeader, CardPanel, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
+import { useSheetFocus } from '@/lib/use-sheet-focus'
 import {
   restoreStatus,
   webdavBackup,
@@ -128,6 +129,8 @@ export default function WebDavSheet({ onClose, onChanged }: Props) {
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  const sheetRef = useRef<HTMLElement>(null)
+  useSheetFocus(sheetRef, onClose)
 
   const applySettings = useCallback((fresh: WebDavSettings) => {
     setSettings(fresh)
@@ -151,14 +154,6 @@ export default function WebDavSheet({ onClose, onChanged }: Props) {
       cancelled = true
     }
   }, [applySettings])
-
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [onClose])
 
   const update = (patch: Partial<WebDavConfig>) => {
     setConfig((current) => (current ? { ...current, ...patch } : current))
@@ -265,7 +260,9 @@ export default function WebDavSheet({ onClose, onChanged }: Props) {
       role="presentation"
     >
       <section
-        className="max-h-[92dvh] w-full max-w-[30rem] animate-in overflow-y-auto rounded-t-2xl border bg-background p-4 pb-[calc(1.5rem+env(safe-area-inset-bottom))] shadow-xl duration-300 fade-in-0 slide-in-from-bottom-6"
+        ref={sheetRef}
+        tabIndex={-1}
+        className="max-h-[92dvh] w-full max-w-[30rem] animate-in overflow-y-auto overscroll-contain rounded-t-2xl border bg-background p-4 pb-[calc(1.5rem+env(safe-area-inset-bottom))] shadow-xl outline-none duration-300 fade-in-0 slide-in-from-bottom-6"
         role="dialog"
         aria-modal="true"
         aria-label="备份与同步"

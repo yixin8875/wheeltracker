@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { LayoutDashboard, Layers, BookOpen, Plus, AlarmClock, RefreshCw, ArrowLeft, ChevronRight, Activity, Upload, ChartColumn, Wallet, Radar, Search, StickyNote } from 'lucide-react';
+import { LayoutDashboard, Layers, BookOpen, Plus, AlarmClock, RefreshCw, ArrowLeft, ChevronRight, Activity, Upload, ChartColumn, Wallet, Radar, Search, StickyNote, TriangleAlert } from 'lucide-react';
 import {
   AlertDialog,
   AlertDialogClose,
@@ -46,6 +46,7 @@ import { MonthlyIncomeReport } from './MonthlyIncome';
 import { AnnualReportPage } from './AnnualReport';
 import { Updater } from './Updater';
 import { UpdateProvider } from './update';
+import { AppearanceSettings } from './Appearance';
 import { AboutPanel } from './AboutPanel';
 import { CostReduction } from './CostReduction';
 import { TodoCard } from './TodoCard';
@@ -180,13 +181,14 @@ export default function App() {
     } finally { if (current === generation.current) setBusy(false); }
   }, [accountId]);
   const activeSymbols = [...new Set((data?.campaigns ?? []).filter(campaign => campaign.status === 'active').map(campaign => campaign.symbol))];
+  const overdueCount = positions.filter(position => position.daysLeft < 0).length;
   const market = usePortfolioQuotes(activeSymbols, reload);
   const optionQuotes = useOptionQuotes(
     positions.map(position => ({ symbol: position.symbol, expiry: position.expiry })),
     reload,
     page === 'positions' && !restoreStatus?.pending,
   );
-  const [settingsTab, setSettingsTab] = useState<'accounting' | 'accounts' | 'reminders' | 'vision' | 'data' | 'about'>('accounting');
+  const [settingsTab, setSettingsTab] = useState<'accounting' | 'accounts' | 'reminders' | 'appearance' | 'vision' | 'data' | 'about'>('accounting');
   const [ledgerTab, setLedgerTab] = useState<'entries' | 'events'>('entries');
   const [reportTab, setReportTab] = useState<ReportTab>('income');
   useEffect(() => { void reload(); return () => { generation.current++; }; }, [reload]);
@@ -569,36 +571,34 @@ export default function App() {
 
               {page === 'dashboard' && !unavailable && (
                 <>
-                  <StatGrid>
-                    <Stat label={<GlossaryTerm id="premiumRealized" />} value={money(data?.summary.premiumRealized ?? 0)} hint="已经了结的期权净收入" />
-                    <Stat label={<GlossaryTerm id="premiumOpen" />} value={money(data?.summary.premiumOpen ?? 0)} hint={`${data?.summary.openContracts ?? 0} 手合约仍待了结`} />
-                    <Stat label={<GlossaryTerm id="collateral" />} value={money(data?.summary.collateral ?? 0)} hint="按行权价计算" />
-                    <Stat
-                      label="进行中的战役"
-                      value={<>{data?.summary.activeCampaigns ?? 0}<span className="ml-1 text-base font-normal text-muted-foreground">个</span></>}
-                      hint={`持股共 ${data?.summary.sharesHeld ?? 0} 股`}
-                    />
-                  </StatGrid>
-                  {data && <AccountCashPanel summary={data.summary} onEntry={kind => startEntry({ kind })} onReconcile={() => setReconcileOpen(true)} />}
-                  <TodoCard todos={todos} onAction={actOnTodo} onOpenExpiry={() => setPage('expiry')} />
-                  <ReminderCard positions={positions} leadDays={leadDays} onOpenExpiry={() => setPage('expiry')} onOpenCalendar={() => setPage('calendar')} onOpenCampaign={openCampaign} />
+                  {overdueCount > 0 && (
+                    <Alert variant="error" role="alert">
+                      <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
+                        <span className="flex items-center gap-2">
+                          <TriangleAlert className="size-4" />
+                          {overdueCount} 个合约已过到期日，请核对后标记作废或指派。
+                        </span>
+                        <Button size="xs" variant="outline" onClick={() => setPage('expiry')}>去处理</Button>
+                      </AlertDescription>
+                    </Alert>
+                  )}
                   <section className="space-y-3">
                     <div className="flex flex-wrap items-center justify-between gap-3">
                       <h2 className="font-heading text-base font-semibold">
                         我的战役 <span className="count text-sm font-normal text-muted-foreground">{campaigns.length}</span>
                       </h2>
                       <div className="flex flex-wrap items-center gap-3">
-                        <Input aria-label="筛选标的" placeholder="搜索标的…" className="w-56" value={symbol} onChange={e => setSymbol(e.target.value)} />
-                        <label className="flex items-center gap-2 text-sm text-muted-foreground">
-                          排序
-                          <NativeSelect aria-label="战役排序" className="w-28" value={campaignSort} onChange={event => setCampaignSort(event.target.value as CampaignSort)}>
+                        <Input aria-label="筛选标的" placeholder="搜索标的…" className="w-56 shrink-0" value={symbol} onChange={e => setSymbol(e.target.value)} />
+                        <label className="flex shrink-0 items-center gap-2 text-sm text-muted-foreground">
+                          <span className="shrink-0">排序</span>
+                          <NativeSelect aria-label="战役排序" className="w-28 shrink-0" value={campaignSort} onChange={event => setCampaignSort(event.target.value as CampaignSort)}>
                             <option value="default">默认</option>
                             <option value="urgency">紧急度</option>
                             <option value="pnl">盈亏</option>
                             <option value="expiry">到期</option>
                           </NativeSelect>
                         </label>
-                        <label className="flex items-center gap-2 text-sm text-muted-foreground">
+                        <label className="flex shrink-0 items-center gap-2 text-sm text-muted-foreground">
                           <Checkbox checked={archive} onCheckedChange={value => setArchive(Boolean(value))} />
                           显示已结束
                         </label>
@@ -624,6 +624,19 @@ export default function App() {
                     A 纯股票成本 · B 扣除已落袋净权利金 · C′ 再扣除未平仓净权利金。
                     {settings?.includeDividendsInCost ? '当前分红计入 B/C′ 成本。' : '当前分红不摊薄成本。'}
                   </Footnote>
+                  <StatGrid>
+                    <Stat label={<GlossaryTerm id="premiumRealized" />} value={money(data?.summary.premiumRealized ?? 0)} hint="已经了结的期权净收入" />
+                    <Stat label={<GlossaryTerm id="premiumOpen" />} value={money(data?.summary.premiumOpen ?? 0)} hint={`${data?.summary.openContracts ?? 0} 手合约仍待了结`} />
+                    <Stat label={<GlossaryTerm id="collateral" />} value={money(data?.summary.collateral ?? 0)} hint="按行权价计算" />
+                    <Stat
+                      label="进行中的战役"
+                      value={<>{data?.summary.activeCampaigns ?? 0}<span className="ml-1 text-base font-normal text-muted-foreground">个</span></>}
+                      hint={`持股共 ${data?.summary.sharesHeld ?? 0} 股`}
+                    />
+                  </StatGrid>
+                  {data && <AccountCashPanel summary={data.summary} onEntry={kind => startEntry({ kind })} onReconcile={() => setReconcileOpen(true)} />}
+                  <TodoCard todos={todos} onAction={actOnTodo} onOpenExpiry={() => setPage('expiry')} />
+                  <ReminderCard positions={positions} leadDays={leadDays} onOpenExpiry={() => setPage('expiry')} onOpenCalendar={() => setPage('calendar')} onOpenCampaign={openCampaign} />
                 </>
               )}
 
@@ -913,6 +926,7 @@ export default function App() {
                       { value: 'accounting', label: '成本口径' },
                       { value: 'accounts', label: '账户' },
                       { value: 'reminders', label: '到期提醒' },
+                      { value: 'appearance', label: '外观' },
                       { value: 'vision', label: 'AI 识别' },
                       { value: 'data', label: '备份与维护' },
                       { value: 'about', label: '关于与更新' },
@@ -921,6 +935,7 @@ export default function App() {
                   {settingsTab === 'accounting' && <AccountingPreferences settings={settings} onSaved={settingsSaved} />}
                   {settingsTab === 'accounts' && <AccountsPanel accounts={accounts} currentId={accountId} onSwitch={switchAccount} onAccounts={setAccounts} onNotice={setNotice} onError={setError} />}
                   {settingsTab === 'reminders' && <ReminderPreferences settings={settings} onSaved={preferencesSaved} />}
+                  {settingsTab === 'appearance' && <AppearanceSettings />}
                   {settingsTab === 'vision' && <VisionSettings />}
                   {settingsTab === 'data' && <SettingsData accountId={accountId} info={info} events={events} campaigns={data?.campaigns ?? []} entries={ledger?.entries ?? []} positions={positions} settings={settings} restoreStatus={restoreStatus} onRestoreStatus={setRestoreStatus} onNotice={setNotice} onError={setError} onPreferencesSaved={preferencesSaved} />}
                   {settingsTab === 'about' && <AboutPanel version={info?.version ?? null} />}
