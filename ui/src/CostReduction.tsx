@@ -15,6 +15,7 @@ import type {
   ScanFilters, ScanFlag, ScanOutcome, ScanPreset, ScanSettings,
 } from './types';
 import { api, money, percent, today } from './lib';
+import { cn } from '@/lib/utils';
 
 type Props = {
   accountId: string;
@@ -87,6 +88,7 @@ export function CostReduction({ accountId, campaigns, positions, initialCampaign
   const [chain, setChain] = useState<ChainStatus | null>(null);
   const [outcome, setOutcome] = useState<ScanOutcome | null>(null);
   const [expanded, setExpanded] = useState<string | null>(null);
+  const [showAll, setShowAll] = useState(false);
   const [busy, setBusy] = useState(false);
   const [chainBusy, setChainBusy] = useState(false);
   const [error, setError] = useState('');
@@ -384,20 +386,27 @@ export function CostReduction({ accountId, campaigns, positions, initialCampaign
             {!outcome.candidates.length && <ScanEmptyState outcome={outcome} settings={settings} />}
             {!!outcome.candidates.length && (
               <div className="space-y-2">
-                <p className="text-xs text-muted-foreground xl:hidden">左右滑动查看其余列；手数和 C′ 在宽屏显示，概率 ITM 在更宽屏幕显示。</p>
+                <div className="flex flex-wrap items-center justify-between gap-2 2xl:hidden">
+                  <p className="text-xs text-muted-foreground">
+                    {showAll ? '已显示全部列，可左右滑动查看。' : '左右滑动查看其余列；窄屏隐藏的列可手动展开。'}
+                  </p>
+                  <Button variant="outline" size="xs" aria-pressed={showAll} onClick={() => setShowAll(value => !value)}>
+                    {showAll ? '收起隐藏列' : '显示全部列'}
+                  </Button>
+                </div>
                 <div className="overflow-hidden rounded-xl border">
                 <Table>
                   <TableHeader>
                     <TableRow>
                       <TableHead className="sticky left-0 z-20 border-r bg-card">合约</TableHead>
                       <TableHead>方案</TableHead>
-                      <TableHead className="hidden text-right xl:table-cell">手数</TableHead>
+                      <TableHead className={cn('text-right', !showAll && 'hidden xl:table-cell')}>手数</TableHead>
                       <TableHead className="text-right">净权利金</TableHead>
                       <TableHead className="text-right">B′</TableHead>
-                      <TableHead className="hidden text-right xl:table-cell">C′</TableHead>
+                      <TableHead className={cn('text-right', !showAll && 'hidden xl:table-cell')}>C′</TableHead>
                       <TableHead className="text-right">每股降本</TableHead>
                       <TableHead className="text-right">年化</TableHead>
-                      <TableHead className="hidden text-right 2xl:table-cell">概率 ITM</TableHead>
+                      <TableHead className={cn('text-right', !showAll && 'hidden 2xl:table-cell')}>概率 ITM</TableHead>
                       <TableHead>标签</TableHead>
                       <TableHead className="text-right">操作</TableHead>
                     </TableRow>
@@ -411,13 +420,13 @@ export function CostReduction({ accountId, campaigns, positions, initialCampaign
                           <TableRow>
                             <TableCell className="sticky left-0 z-10 border-r bg-card num">{leg ? `${leg.expiry} ${leg.strike}${leg.right}` : '—'}</TableCell>
                             <TableCell>{kindLabels[candidate.kind]}</TableCell>
-                            <TableCell className="hidden num text-right xl:table-cell">{leg?.qty ?? '—'}</TableCell>
+                            <TableCell className={cn('num text-right', !showAll && 'hidden xl:table-cell')}>{leg?.qty ?? '—'}</TableCell>
                             <TableCell className="num text-right">{money(candidate.premiumTotal)}</TableCell>
                             <TableCell className="num text-right">{money(candidate.costBAfter)}</TableCell>
-                            <TableCell className="hidden num text-right xl:table-cell">{money(candidate.costCAfter)}</TableCell>
+                            <TableCell className={cn('num text-right', !showAll && 'hidden xl:table-cell')}>{money(candidate.costCAfter)}</TableCell>
                             <TableCell className="num text-right">{money(candidate.costReductionPerShare)}</TableCell>
                             <TableCell className="num text-right">{percent(candidate.annualized)}</TableCell>
-                            <TableCell className="hidden num text-right 2xl:table-cell">{candidate.probItm == null ? '—' : percent(candidate.probItm)}</TableCell>
+                            <TableCell className={cn('num text-right', !showAll && 'hidden 2xl:table-cell')}>{candidate.probItm == null ? '—' : percent(candidate.probItm)}</TableCell>
                             <TableCell>
                               <div className="scan-flags flex flex-wrap gap-1">
                                 {candidate.flags.map(flag => (

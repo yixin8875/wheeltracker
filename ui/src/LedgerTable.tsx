@@ -57,6 +57,7 @@ function SortHead({ label, column, sort, onSort, className }: {
 export function LedgerTable({ entries, openCampaign }: { entries: Entry[]; openCampaign: (id: string) => void }) {
   const [symbol, setSymbol] = useState(''); const [status, setStatus] = useState(''); const [right, setRight] = useState(''); const [from, setFrom] = useState(''); const [until, setUntil] = useState('');
   const [sort, setSort] = useState<SortState | null>(null);
+  const [showAll, setShowAll] = useState(false);
   const filtered = entries.filter(entry => entry.symbol.includes(symbol.trim().toUpperCase()) && (!status || entry.status === status) && (!right || entry.right === right) && (!from || entry.openedAt >= from) && (!until || entry.openedAt <= until));
   const sorted = useMemo(() => {
     if (!sort) return filtered;
@@ -81,6 +82,7 @@ export function LedgerTable({ entries, openCampaign }: { entries: Entry[]; openC
   ]);
   const realized = filtered.filter(entry => entry.status !== 'open').reduce((sum, entry) => sum + entry.netPremium, 0);
   const open = filtered.filter(entry => entry.status === 'open').reduce((sum, entry) => sum + entry.netPremium, 0);
+  const reveal = !showAll ? 'hidden xl:table-cell' : undefined;
 
   return (
     <section className="space-y-4">
@@ -128,7 +130,14 @@ export function LedgerTable({ entries, openCampaign }: { entries: Entry[]; openC
         </label>
       </div>
 
-      <p className="text-xs text-muted-foreground xl:hidden">左右滑动查看其余列；每手股数、费用和占用资金在宽屏显示。</p>
+      <div className="flex flex-wrap items-center justify-between gap-2 xl:hidden">
+        <p className="text-xs text-muted-foreground">
+          {showAll ? '已显示全部列，可左右滑动查看。' : '左右滑动查看其余列；每手股数、费用和占用资金默认隐藏。'}
+        </p>
+        <Button variant="outline" size="xs" aria-pressed={showAll} onClick={() => setShowAll(value => !value)}>
+          {showAll ? '收起隐藏列' : '显示全部列'}
+        </Button>
+      </div>
       <div className="overflow-hidden rounded-xl border bg-card">
         <Table>
           <TableHeader>
@@ -136,13 +145,13 @@ export function LedgerTable({ entries, openCampaign }: { entries: Entry[]; openC
               <SortHead label="合约" column="contract" sort={sort} onSort={toggleSort} className="sticky left-0 z-20 border-r bg-card" />
               <SortHead label="开仓日期" column="openedAt" sort={sort} onSort={toggleSort} />
               <TableHead className="text-right">手数</TableHead>
-              <TableHead className="hidden text-right xl:table-cell">每手股数</TableHead>
+              <TableHead className={cn('text-right', reveal)}>每手股数</TableHead>
               <TableHead>状态</TableHead>
               <SortHead label="毛权利金" column="premiumGross" sort={sort} onSort={toggleSort} className="text-right" />
               <TableHead className="text-right">平仓成本</TableHead>
-              <TableHead className="hidden text-right xl:table-cell">费用</TableHead>
+              <TableHead className={cn('text-right', reveal)}>费用</TableHead>
               <SortHead label="净权利金" column="netPremium" sort={sort} onSort={toggleSort} className="text-right" />
-              <SortHead label="占用资金" column="collateral" sort={sort} onSort={toggleSort} className="hidden text-right xl:table-cell" />
+              <SortHead label="占用资金" column="collateral" sort={sort} onSort={toggleSort} className={cn('text-right', reveal)} />
               <SortHead label="天数" column="daysHeld" sort={sort} onSort={toggleSort} className="text-right" />
               <SortHead label="年化" column="annualizedReturn" sort={sort} onSort={toggleSort} className="text-right" />
             </TableRow>
@@ -155,13 +164,13 @@ export function LedgerTable({ entries, openCampaign }: { entries: Entry[]; openC
                 </TableCell>
                 <TableCell>{entry.openedAt}</TableCell>
                 <TableCell className="num text-right">{entry.qty}</TableCell>
-                <TableCell className="hidden num text-right xl:table-cell">{entry.multiplier}</TableCell>
+                <TableCell className={cn('num text-right', reveal)}>{entry.multiplier}</TableCell>
                 <TableCell><Badge variant={statusTone[entry.status] ?? 'secondary'} size="sm">{labels[entry.status]}</Badge></TableCell>
                 <TableCell className="num text-right">{money(entry.premiumGross)}</TableCell>
                 <TableCell className="num text-right">{money(entry.closeCost)}</TableCell>
-                <TableCell className="hidden num text-right xl:table-cell">{money(entry.fees)}</TableCell>
+                <TableCell className={cn('num text-right', reveal)}>{money(entry.fees)}</TableCell>
                 <TableCell className={`num text-right ${entry.netPremium < 0 ? 'text-destructive-foreground' : ''}`}>{money(entry.netPremium)}</TableCell>
-                <TableCell className="hidden num text-right xl:table-cell">{money(entry.collateral)}</TableCell>
+                <TableCell className={cn('num text-right', reveal)}>{money(entry.collateral)}</TableCell>
                 <TableCell className="num text-right">{entry.daysHeld ?? '—'}</TableCell>
                 <TableCell className={`num text-right ${entry.annualizedReturn != null && entry.annualizedReturn < 0 ? 'text-destructive-foreground' : ''}`}>{percent(entry.annualizedReturn)}</TableCell>
               </TableRow>

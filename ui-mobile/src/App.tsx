@@ -214,6 +214,9 @@ export default function App() {
       root.classList.toggle('dark', dark)
       if (theme === 'auto') root.removeAttribute('data-theme')
       else root.setAttribute('data-theme', theme)
+      document
+        .querySelector<HTMLMetaElement>('meta[name="theme-color"]')
+        ?.setAttribute('content', dark ? '#171717' : '#ffffff')
     }
     apply()
     media.addEventListener('change', apply)

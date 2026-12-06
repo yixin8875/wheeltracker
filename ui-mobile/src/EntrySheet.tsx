@@ -58,6 +58,15 @@ const FIELD_INPUT = 'h-10 [&_input]:h-full [&_input]:leading-10'
 
 type FieldKey = 'symbol' | 'date' | 'expiry' | 'strike' | 'qty' | 'price' | 'amount'
 const FIELD_ORDER: FieldKey[] = ['symbol', 'date', 'expiry', 'strike', 'qty', 'price', 'amount']
+const FIELD_LABELS: Record<FieldKey, string> = {
+  symbol: '标的代码',
+  date: '日期',
+  expiry: '到期日',
+  strike: '行权价',
+  qty: '数量',
+  price: '价格',
+  amount: '金额',
+}
 
 function isOption(kind: EntryKind) {
   return kind.startsWith('option_')
@@ -182,6 +191,25 @@ export default function EntrySheet({
     return next
   }
 
+  const missingRequired = () => {
+    const missing: FieldKey[] = []
+    if (!date) missing.push('date')
+    if (!cash && !amountOnly && !symbol.trim()) missing.push('symbol')
+    if (option) {
+      if (!expiry) missing.push('expiry')
+      if (!strike) missing.push('strike')
+      if (!qty) missing.push('qty')
+      if ((kind === 'option_open_short' || kind === 'option_close') && price === '') missing.push('price')
+    }
+    if (shares) {
+      if (!qty) missing.push('qty')
+      if (price === '') missing.push('price')
+    }
+    if (kind === 'dividend' && price === '') missing.push('price')
+    if ((cash || amountOnly) && amount === '') missing.push('amount')
+    return missing
+  }
+
   const dirty =
     kind !== initial.kind ||
     right !== initial.right ||
@@ -210,6 +238,8 @@ export default function EntrySheet({
     if (!attempted) return
     setFieldErrors(validate())
   }, [attempted, kind, symbol, date, expiry, strike, qty, price, amount])
+
+  const missing = missingRequired()
 
   const preview = useMemo(() => {
     const multiplier = 100
@@ -520,11 +550,17 @@ export default function EntrySheet({
             </Alert>
           )}
 
+          {missing.length > 0 && (
+            <p className="text-xs text-muted-foreground">
+              还需填写：{missing.map((key) => FIELD_LABELS[key]).join('、')}
+            </p>
+          )}
+
           <Button
             size="xl"
             className="w-full"
             onClick={() => void submit()}
-            disabled={busy}
+            disabled={busy || missing.length > 0}
           >
             {busy ? '保存中…' : '保存'}
           </Button>

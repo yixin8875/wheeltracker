@@ -68,7 +68,8 @@ const navigation: NavGroup[] = [
     { id: 'expiry', label: '到期处理', icon: AlarmClock },
   ] },
   { id: 'analysis', title: '分析', items: [
-    { id: 'scan', label: '扫描', icon: Radar },
+    { id: 'cost', label: '降本扫描', icon: Radar },
+    { id: 'watchlist', label: '新开仓扫描', icon: Search },
     { id: 'reports', label: '报告', icon: ChartColumn },
   ] },
   { id: 'books', title: '账本', items: [
@@ -79,7 +80,6 @@ const navigation: NavGroup[] = [
   ] },
 ];
 const SECTION_PAGES: Record<string, Page[]> = {
-  scan: ['cost', 'watchlist'],
   ledger: ['ledger', 'audit'],
   expiry: ['expiry', 'calendar'],
   overview: ['overview', 'holdings'],
