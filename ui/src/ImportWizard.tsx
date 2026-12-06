@@ -135,6 +135,8 @@ export function ImportWizard({ accountId, onCommitted, onOpenVisionSettings }: {
   const [selection, setSelection] = useState<Record<number, boolean>>({});
   const [edits, setEdits] = useState<Record<number, Partial<CandidateEvent>>>({});
   const [allowDuplicates, setAllowDuplicates] = useState(false);
+  const [replace, setReplace] = useState(false);
+  const [confirmReplace, setConfirmReplace] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [info, setInfo] = useState('');
@@ -183,7 +185,26 @@ export function ImportWizard({ accountId, onCommitted, onOpenVisionSettings }: {
   );
   const selectedRows = rows.filter(row => row.event && selection[row.rowNumber]);
   const duplicateSelected = selectedRows.filter(row => row.status === 'duplicate').length;
-  const canCommit = desktop && !busy && selectedRows.length > 0 && (duplicateSelected === 0 || allowDuplicates);
+  const canCommit = desktop && !busy && selectedRows.length > 0 && (duplicateSelected === 0 || allowDuplicates || replace);
+  const replacement = preview?.replacement ?? null;
+  const replaceCount = replacement?.events.length ?? 0;
+  const canReplace = replaceCount > 0;
+
+  /** Ledger duplicates are exactly what replace mode removes; same-file duplicates stay off. */
+  function isFileDuplicate(row: CandidateRow) {
+    return row.messages.some(message => message.includes('本文件前面'));
+  }
+
+  function toggleReplace(checked: boolean) {
+    setReplace(checked);
+    if (!checked) return;
+    const next: Record<number, boolean> = {};
+    for (const row of rows) {
+      if (!row.event) continue;
+      next[row.rowNumber] = !isFileDuplicate(row);
+    }
+    setSelection(next);
+  }
 
   function applyPreview(result: ImportPreview, nextStep: Step) {
     const initial: Record<number, boolean> = {};
@@ -195,6 +216,8 @@ export function ImportWizard({ accountId, onCommitted, onOpenVisionSettings }: {
     setSelection(initial);
     setEdits({});
     setAllowDuplicates(false);
+    setReplace(false);
+    setConfirmReplace(false);
     setStep(nextStep);
   }
 
@@ -409,8 +432,18 @@ export function ImportWizard({ accountId, onCommitted, onOpenVisionSettings }: {
     setSelection(next);
   }
 
-  async function commit() {
+  function commit() {
     if (!canCommit || !preview) return;
+    if (replace) {
+      setConfirmReplace(true);
+      return;
+    }
+    void doCommit();
+  }
+
+  async function doCommit() {
+    if (!canCommit || !preview) return;
+    setConfirmReplace(false);
     setBusy(true);
     setError('');
     setInfo('');
@@ -420,13 +453,15 @@ export function ImportWizard({ accountId, onCommitted, onOpenVisionSettings }: {
           accountId,
           origin: mode === 'csv' ? (fileName || '粘贴文本') : (origin || 'AI 截图'),
           allowDuplicates,
+          replace,
           rows: selectedRows.map(row => ({ rowNumber: row.rowNumber, event: row.event! }))
         }
       });
       reset();
+      const replaced = summary.replaced > 0 ? `，替换旧记录 ${summary.replaced} 条` : '';
       const message = summary.batchSaved
-        ? `已导入 ${summary.imported} 笔交易，账本已重算；可在“最近导入”整批撤销。`
-        : `已导入 ${summary.imported} 笔交易，账本已重算；批次记录未保存，无法整批撤销。`;
+        ? `已导入 ${summary.imported} 笔交易${replaced}，账本已重算；可在“最近导入”整批撤销。`
+        : `已导入 ${summary.imported} 笔交易${replaced}，账本已重算；批次记录未保存，无法整批撤销。`;
       onCommitted(message);
       void loadBatches();
     } catch (failure) {
@@ -457,7 +492,8 @@ export function ImportWizard({ accountId, onCommitted, onOpenVisionSettings }: {
       const result = await api<ImportBatch>('undo_import_batch', { batchId: pendingBatch.id });
       setBatches(current => current.map(item => (item.id === result.id ? result : item)));
       setPendingBatch(null);
-      const message = `已整批撤销 ${result.undoneCount} 笔交易，账本已重算。`;
+      const restored = result.replaced > 0 ? `，并恢复之前被替换的 ${result.replaced} 条旧记录` : '';
+      const message = `已整批撤销 ${result.undoneCount} 笔交易${restored}，账本已重算。`;
       setInfo(message);
       onCommitted(message);
     } catch (failure) {
@@ -494,6 +530,8 @@ export function ImportWizard({ accountId, onCommitted, onOpenVisionSettings }: {
     setEdits({});
     clearPendingImage();
     setAllowDuplicates(false);
+    setReplace(false);
+    setConfirmReplace(false);
     setError('');
     setInfo('');
   }
@@ -713,6 +751,7 @@ export function ImportWizard({ accountId, onCommitted, onOpenVisionSettings }: {
                       <TableHead>来源</TableHead>
                       <TableHead>时间（UTC）</TableHead>
                       <TableHead className="text-right">导入</TableHead>
+                      <TableHead className="text-right">替换</TableHead>
                       <TableHead className="text-right">剩余</TableHead>
                       <TableHead>状态</TableHead>
                       <TableHead className="text-right">操作</TableHead>
@@ -727,6 +766,7 @@ export function ImportWizard({ accountId, onCommitted, onOpenVisionSettings }: {
                           <TableCell>{batch.origin}</TableCell>
                           <TableCell className="num text-xs">{batch.createdAt.replace(' +00:00', ' UTC')}</TableCell>
                           <TableCell className="num text-right">{batch.imported}</TableCell>
+                          <TableCell className="num text-right">{batch.replaced || '—'}</TableCell>
                           <TableCell className="num text-right">{batch.remaining}</TableCell>
                           <TableCell>
                             <Badge variant={batch.undoneAt ? 'outline' : batch.remaining === 0 ? 'secondary' : 'success'} size="sm">{status}</Badge>
@@ -754,10 +794,29 @@ export function ImportWizard({ accountId, onCommitted, onOpenVisionSettings }: {
         </Card>
       )}
 
+      {confirmReplace && preview && replacement && (
+        <Modal labelledBy="import-replace-title" onClose={() => { if (!busy) setConfirmReplace(false); }} className="max-w-md">
+          <h2 id="import-replace-title" className="font-heading text-base font-semibold">确认替换导入？</h2>
+          <p className="text-sm text-muted-foreground">
+            将移除 {replacement.symbols.join('、')} 在 {replacement.dateFrom ?? '—'} 至 {replacement.dateTo ?? '—'} 的 <strong className="text-foreground">{replaceCount}</strong> 条旧记录，并导入 <strong className="text-foreground">{selectedRows.length}</strong> 笔交易。日期范围外的记录不受影响；导入后仍可在「最近导入」整批撤销，旧记录会一并恢复。
+          </p>
+          <div className="toolbar flex justify-end gap-2">
+            <Button variant="outline" size="sm" disabled={busy} onClick={() => setConfirmReplace(false)}>取消</Button>
+            <Button variant="destructive" size="sm" disabled={busy} onClick={() => void doCommit()}>
+              {busy ? '导入中…' : '确认替换导入'}
+            </Button>
+          </div>
+        </Modal>
+      )}
+
       {pendingBatch && (
         <Modal labelledBy="batch-undo-title" onClose={() => { if (!batchBusy) setPendingBatch(null); }} className="max-w-md">
           <h2 id="batch-undo-title" className="font-heading text-base font-semibold">确认整批撤销？</h2>
-          <p className="text-sm text-muted-foreground">将撤销批次 <strong className="text-foreground">{pendingBatch.id.slice(-12)}</strong> 中仍有效的 {pendingBatch.remaining} 笔交易，并重算持仓与成本。如果后续交易依赖其中记录，系统会拒绝并保持原账本不变。原始记录仍保留在数据库中。</p>
+          <p className="text-sm text-muted-foreground">
+            将撤销批次 <strong className="text-foreground">{pendingBatch.id.slice(-12)}</strong> 中仍有效的 {pendingBatch.remaining} 笔交易
+            {pendingBatch.replaced > 0 ? `，并恢复其替换的 ${pendingBatch.replaced} 条旧记录` : ''}
+            ，并重算持仓与成本。如果后续交易依赖其中记录，系统会拒绝并保持原账本不变。原始记录仍保留在数据库中。
+          </p>
           <div className="toolbar flex justify-end gap-2">
             <Button variant="outline" size="sm" disabled={batchBusy} onClick={() => setPendingBatch(null)}>取消</Button>
             <Button variant="destructive" size="sm" disabled={batchBusy} onClick={() => void undoBatch()}>
@@ -858,6 +917,37 @@ export function ImportWizard({ accountId, onCommitted, onOpenVisionSettings }: {
               提交时会按账本顺序整体校验；任一行不合法，整批都不会入账。
             </Alert>
             <p className="text-xs leading-relaxed text-muted-foreground">拆股 / 合股不会从 CSV 或截图自动识别，请使用「记一笔 → 拆股 / 合股」手工录入比例与零股补偿；导入只读取券商明确给出的「乘数」列。</p>
+            {replacement && replaceCount > 0 && (
+              <div className="import-replace rounded-xl border bg-muted/30 p-3 text-sm">
+                <label className="check flex items-start gap-2">
+                  <input
+                    type="checkbox"
+                    className="mt-0.5 size-3.5 rounded border-input accent-primary"
+                    checked={replace}
+                    disabled={busy}
+                    onChange={event => toggleReplace(event.target.checked)}
+                  />
+                  <span>
+                    <strong className="font-medium">以账单为准，替换旧记录</strong>
+                    <span className="mt-0.5 block text-xs leading-relaxed text-muted-foreground">
+                      将移除 {replacement.symbols.join('、')} 在 {replacement.dateFrom ?? '—'} 至 {replacement.dateTo ?? '—'} 的 {replaceCount} 条旧记录，再写入本账单；日期范围外的记录保留，整批撤销时旧记录会恢复。
+                    </span>
+                  </span>
+                </label>
+                {replace && (
+                  <ul className="mt-2 max-h-40 space-y-1 overflow-y-auto border-t pt-2 text-xs text-muted-foreground">
+                    {replacement.events.map(event => (
+                      <li key={event.id}>
+                        {event.date} · {labels[event.kind] ?? event.kind} · {event.symbol}
+                        {event.strike != null ? ` ${event.expiry ?? ''} ${event.strike}${event.right ?? ''}` : ''}
+                        {` · ${event.qty} 手/股 · ${event.price}`}
+                        {event.note ? ` · ${event.note}` : ''}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
             <div className="toolbar import-toolbar flex flex-wrap gap-2">
               <Button variant="outline" size="xs" onClick={() => selectAll(true)} disabled={busy}>全选可导入</Button>
               <Button variant="outline" size="xs" onClick={() => selectAll(false)} disabled={busy}>清空选择</Button>

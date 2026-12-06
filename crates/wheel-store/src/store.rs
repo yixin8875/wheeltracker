@@ -2,7 +2,7 @@
 //! Derived state is never stored: every read replays the events through
 //! `wheel-core`, which keeps the database small and always consistent.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::path::Path;
 
 use anyhow::{bail, Context, Result};
@@ -1069,6 +1069,125 @@ pub fn delete_events(conn: &Connection, event_ids: &[String]) -> Result<usize> {
     Ok(found.len())
 }
 
+/// Atomically soft-delete `delete_ids`, restore `restore_ids` and insert
+/// `batch`, then validate every affected account's resulting history. This is
+/// the building block for replacing a symbol's manual rows with a broker
+/// statement, and for undoing that replacement in one step.
+///
+/// Returns `(deleted, restored)` counting rows that actually changed state.
+pub fn swap_events(
+    conn: &Connection,
+    delete_ids: &[String],
+    restore_ids: &[String],
+    batch: &[Event],
+) -> Result<(usize, usize)> {
+    for event in batch {
+        validate_event(event)?;
+    }
+    let tx = Transaction::new_unchecked(conn, TransactionBehavior::Immediate)?;
+    let delete_set: BTreeSet<&str> = delete_ids.iter().map(String::as_str).collect();
+    let restore_set: BTreeSet<&str> = restore_ids.iter().map(String::as_str).collect();
+    let mut accounts: BTreeSet<String> =
+        batch.iter().map(|event| event.account_id.clone()).collect();
+    let mut deleted = 0usize;
+    let mut restored = 0usize;
+    let mut restored_ids: Vec<String> = Vec::new();
+
+    {
+        let mut statement = tx.prepare("SELECT id, account_id, deleted_at FROM events")?;
+        let rows = statement.query_map([], |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, String>(1)?,
+                row.get::<_, Option<String>>(2)?,
+            ))
+        })?;
+        for row in rows {
+            let (id, account, deleted_at) = row?;
+            if deleted_at.is_none() && delete_set.contains(id.as_str()) {
+                deleted += 1;
+                accounts.insert(account);
+            } else if deleted_at.is_some() && restore_set.contains(id.as_str()) {
+                restored += 1;
+                accounts.insert(account);
+                restored_ids.push(id);
+            }
+        }
+    }
+
+    // Snapshot rows while they are still visible, for the audit trail.
+    let mut removed: HashMap<String, (String, AuditSnapshot)> = HashMap::new();
+    if deleted > 0 {
+        for account in &accounts {
+            for event in list_events(&tx, account)? {
+                if delete_set.contains(event.id.as_str()) {
+                    removed.insert(event.id.clone(), (account.clone(), audit_snapshot(&event)));
+                }
+            }
+        }
+    }
+
+    let stamp = time::OffsetDateTime::now_utc().to_string();
+    if deleted > 0 {
+        let mut statement =
+            tx.prepare("UPDATE events SET deleted_at = ?2 WHERE id = ?1 AND deleted_at IS NULL")?;
+        for id in delete_ids {
+            statement.execute(params![id, &stamp])?;
+        }
+    }
+    if restored > 0 {
+        let mut statement = tx.prepare(
+            "UPDATE events SET deleted_at = NULL WHERE id = ?1 AND deleted_at IS NOT NULL",
+        )?;
+        for id in restore_ids {
+            statement.execute(params![id])?;
+        }
+    }
+
+    for account in &accounts {
+        let mut events = list_events(&tx, account)?;
+        events.extend(
+            batch
+                .iter()
+                .filter(|event| &event.account_id == account)
+                .cloned(),
+        );
+        replay_checked(account, &events, get_settings(&tx)?)?;
+    }
+
+    for (id, (account, snapshot)) in &removed {
+        write_audit(&tx, id, account, "delete", Some(snapshot), None)?;
+    }
+    for id in &restored_ids {
+        // The delete audit still holds the nearest snapshot of what came back.
+        let snapshot: Option<AuditSnapshot> = tx
+            .query_row(
+                "SELECT before_json FROM event_audit
+                 WHERE event_id = ?1 AND action = 'delete' AND before_json IS NOT NULL
+                 ORDER BY id DESC LIMIT 1",
+                params![id],
+                |row| row.get::<_, String>(0),
+            )
+            .optional()?
+            .and_then(|json| serde_json::from_str(&json).ok());
+        if let Some(account) = tx
+            .query_row(
+                "SELECT account_id FROM events WHERE id = ?1",
+                params![id],
+                |row| row.get::<_, String>(0),
+            )
+            .optional()?
+        {
+            write_audit(&tx, id, &account, "restore", None, snapshot.as_ref())?;
+        }
+    }
+    for event in batch {
+        write_event(&tx, event)?;
+    }
+    tx.commit()?;
+    Ok((deleted, restored))
+}
+
 pub fn replay_checked(
     account_id: &str,
     events: &[Event],
@@ -1682,6 +1801,51 @@ mod tests {
             delete_events(&conn, &["open".to_string(), "close".to_string()]).unwrap(),
             0
         );
+    }
+
+    #[test]
+    fn swap_events_replaces_and_restores_in_one_step() {
+        let conn = db();
+        let manual = buy("manual", 1);
+        insert_event(&conn, &manual).unwrap();
+        let corrected = Event::buy_shares("main", "imported", 2, at(), "AAPL", 100, 148.0, 1.0);
+        let (deleted, restored) = swap_events(
+            &conn,
+            &["manual".to_string()],
+            &[],
+            std::slice::from_ref(&corrected),
+        )
+        .unwrap();
+        assert_eq!((deleted, restored), (1, 0));
+        assert_eq!(list_events(&conn, "main").unwrap(), vec![corrected.clone()]);
+        assert_eq!(
+            list_audit(&conn, Some("main"), Some("delete"), 10)
+                .unwrap()
+                .len(),
+            1
+        );
+
+        // Undoing the replacement removes the import and brings the old row back.
+        let (deleted, restored) = swap_events(
+            &conn,
+            &["imported".to_string()],
+            &["manual".to_string()],
+            &[],
+        )
+        .unwrap();
+        assert_eq!((deleted, restored), (1, 1));
+        assert_eq!(list_events(&conn, "main").unwrap(), vec![manual]);
+        assert_eq!(
+            list_audit(&conn, Some("main"), Some("restore"), 10)
+                .unwrap()
+                .len(),
+            1
+        );
+
+        // A replacement that would break replay changes neither side.
+        let invalid = Event::sell_shares("main", "bad", 3, at(), "AAPL", 500, 1.0, 0.0);
+        assert!(swap_events(&conn, &["manual".to_string()], &[], &[invalid]).is_err());
+        assert_eq!(count_events(&conn, "main").unwrap(), 1);
     }
 
     #[test]

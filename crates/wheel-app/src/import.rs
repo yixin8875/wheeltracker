@@ -164,6 +164,36 @@ pub struct ImportPreview {
     pub rows: Vec<CandidateRow>,
     pub counts: ImportCounts,
     pub warnings: Vec<String>,
+    /// Existing ledger rows inside this statement's symbols and date range
+    /// that "replace old records" mode would remove.
+    pub replacement: Option<ReplacementPreview>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReplacementEvent {
+    pub id: String,
+    pub date: String,
+    pub kind: String,
+    pub symbol: String,
+    pub expiry: Option<String>,
+    pub strike: Option<f64>,
+    pub right: Option<String>,
+    pub qty: u32,
+    pub price: f64,
+    pub fees: f64,
+    pub amount: f64,
+    pub note: Option<String>,
+}
+
+/// What "以账单为准，替换旧记录" would replace if the statement were committed.
+#[derive(Debug, Clone, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReplacementPreview {
+    pub symbols: Vec<String>,
+    pub date_from: Option<String>,
+    pub date_to: Option<String>,
+    pub events: Vec<ReplacementEvent>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -174,6 +204,8 @@ pub struct ImportSummary {
     pub account_id: String,
     pub note_prefix: String,
     pub duplicate_count: usize,
+    /// Old ledger rows removed by replace mode; undoing the batch restores them.
+    pub replaced: usize,
     /// `None` when the batch metadata could not be persisted after the events
     /// were already committed; the import itself still succeeded.
     pub batch_id: Option<String>,
@@ -192,6 +224,9 @@ pub struct ImportBatch {
     pub created_at: String,
     pub imported: usize,
     pub event_ids: Vec<String>,
+    /// Old rows removed by replace mode; undo restores them.
+    #[serde(default)]
+    pub replaced_event_ids: Vec<String>,
     #[serde(default)]
     pub undone_at: Option<String>,
     #[serde(default)]
@@ -207,6 +242,8 @@ pub struct ImportBatchView {
     pub imported: usize,
     /// Events from this batch that are still active in the ledger.
     pub remaining: usize,
+    /// Old ledger rows this batch replaced; undo brings them back.
+    pub replaced: usize,
     pub undone_at: Option<String>,
     pub undone_count: usize,
 }
@@ -443,6 +480,7 @@ const ALIASES: &[(Field, &[&str])] = &[
             "买/卖",
             "交易方向",
             "操作",
+            "交易类别",
         ],
     ),
     (
@@ -457,6 +495,7 @@ const ALIASES: &[(Field, &[&str])] = &[
             "标的代码",
             "证券代码",
             "股票代码",
+            "代号",
         ],
     ),
     (
@@ -610,8 +649,8 @@ const PRESETS: &[BrokerPreset] = &[
     },
     BrokerPreset {
         id: "firstrade",
-        name: "Firstrade",
-        note: "识别 Date / Action / Description / Fees 等表头。",
+        name: "第一证券 Firstrade",
+        note: "识别 日期 / 交易类别 / 代号 / 说明 等表头，并从 OCC 代号与说明中的 OPEN / CLOSING 推断期权开平仓。",
     },
 ];
 
@@ -662,14 +701,15 @@ fn preset_aliases(id: &str) -> Option<&'static [(Field, &'static [&'static str])
             (Field::Amount, &["amount"]),
         ]),
         "firstrade" => Some(&[
-            (Field::Date, &["date", "trade date"]),
-            (Field::Action, &["action", "type"]),
-            (Field::Symbol, &["symbol"]),
-            (Field::OptionSymbol, &["description"]),
-            (Field::Qty, &["quantity"]),
-            (Field::Price, &["price"]),
-            (Field::Fees, &["fees", "commission"]),
-            (Field::Amount, &["amount"]),
+            (Field::Date, &["date", "trade date", "日期"]),
+            (Field::Action, &["action", "type", "交易类别"]),
+            (Field::Symbol, &["symbol", "代号"]),
+            (Field::OptionSymbol, &["description", "期权合约代码"]),
+            (Field::Qty, &["quantity", "数量"]),
+            (Field::Price, &["price", "价格"]),
+            (Field::Fees, &["fees", "commission", "费用"]),
+            (Field::Amount, &["amount", "金额"]),
+            (Field::Note, &["description", "说明"]),
         ]),
         _ => None,
     }
@@ -962,11 +1002,24 @@ pub fn parse_occ_symbol(raw: &str) -> Option<OccOption> {
     })
 }
 
-pub fn kind_from_action(text: &str, _has_contract: bool) -> ActionResult {
+pub fn kind_from_action(text: &str, has_contract: bool) -> ActionResult {
     let normalized = normalize_action(text);
     if normalized.is_empty() {
         return ActionResult::Unknown(text.trim().to_string());
     }
+    // A plain "buy"/"sell" column is direction-only: which event it means
+    // depends on whether the row names an option contract. Firstrade's Chinese
+    // export uses exactly this shape (交易类别 = 卖出 / 买进).
+    let plain_buy = if has_contract {
+        "option_close"
+    } else {
+        "shares_buy"
+    };
+    let plain_sell = if has_contract {
+        "option_open_short"
+    } else {
+        "shares_sell"
+    };
     let kind =
         match normalized.as_str() {
             "option_open_short" | "sto" | "sell to open" | "selltoopen" | "卖出开仓" | "卖开" => {
@@ -979,8 +1032,10 @@ pub fn kind_from_action(text: &str, _has_contract: bool) -> ActionResult {
             | "到期作废" => Some("option_expire"),
             "option_assign" | "assigned" | "assignment" | "exercise" | "指派" | "行权"
             | "被指派" => Some("option_assign"),
-            "shares_buy" | "buy" | "bought" | "买入" | "买" => Some("shares_buy"),
-            "shares_sell" | "sell" | "sold" | "卖出" | "卖" => Some("shares_sell"),
+            "shares_buy" => Some("shares_buy"),
+            "shares_sell" => Some("shares_sell"),
+            "buy" | "bought" | "买入" | "买" | "买进" => Some(plain_buy),
+            "sell" | "sold" | "卖出" | "卖" => Some(plain_sell),
             "dividend" | "dividends" | "cash dividend" | "分红" | "股息" | "红利" => {
                 Some("dividend")
             }
@@ -1143,10 +1198,22 @@ pub fn normalize_row(
         }
     };
 
-    let occ = cell(cells, mapping, Field::OptionSymbol).and_then(parse_occ_symbol);
-    let mut symbol = cell(cells, mapping, Field::Symbol)
-        .map(|value| value.trim().to_ascii_uppercase())
-        .unwrap_or_default();
+    let option_occ = cell(cells, mapping, Field::OptionSymbol).and_then(parse_occ_symbol);
+    let symbol_cell = cell(cells, mapping, Field::Symbol);
+    let symbol_occ = symbol_cell.and_then(parse_occ_symbol);
+    let symbol_is_occ = symbol_occ.is_some();
+    // Brokers such as Firstrade put the OCC code in the same column as the
+    // ticker (代号), so parse it first and fall back to the plain symbol.
+    let occ = option_occ.or(symbol_occ);
+    let mut symbol = if symbol_is_occ {
+        occ.as_ref()
+            .map(|occ| occ.underlying.clone())
+            .unwrap_or_default()
+    } else {
+        symbol_cell
+            .map(|value| value.trim().to_ascii_uppercase())
+            .unwrap_or_default()
+    };
     let mut expiry = None;
     let mut strike = None;
     let mut right = None;
@@ -1193,9 +1260,10 @@ pub fn normalize_row(
 
     let has_contract = expiry.is_some() && strike.is_some() && right.is_some();
 
+    let note = cell(cells, mapping, Field::Note).map(str::to_string);
     let kind_cell = cell(cells, mapping, Field::Kind).map(str::to_string);
     let action_cell = cell(cells, mapping, Field::Action).map(str::to_string);
-    let kind = match kind_cell.as_deref().or(action_cell.as_deref()) {
+    let mut kind = match kind_cell.as_deref().or(action_cell.as_deref()) {
         Some(text) => match kind_from_action(text, has_contract) {
             ActionResult::Kind(kind) => Some(kind),
             ActionResult::Unsupported(message) => {
@@ -1212,6 +1280,24 @@ pub fn normalize_row(
             None
         }
     };
+    // Firstrade's Chinese export only says 买进 / 卖出 in the action column and
+    // puts OPEN / CLOSING / ASSIGNED / EXPIRED in the description.
+    if has_contract && kind_cell.is_none() {
+        if let (Some(note), Some(action)) = (note.as_deref(), action_cell.as_deref()) {
+            let plain_direction = matches!(
+                normalize_action(action).as_str(),
+                "买进" | "买入" | "买" | "卖出" | "卖" | "buy" | "sell" | "bought" | "sold"
+            );
+            if plain_direction {
+                let upper = note.to_uppercase();
+                if upper.contains("ASSIGN") || note.contains("指派") || note.contains("行权") {
+                    kind = Some("option_assign");
+                } else if upper.contains("EXPIRE") || note.contains("到期作废") {
+                    kind = Some("option_expire");
+                }
+            }
+        }
+    }
 
     let account_kind = kind.is_some_and(is_account_kind);
     if let Some(kind) = kind {
@@ -1238,7 +1324,9 @@ pub fn normalize_row(
     let mut qty = match optional_number(cells, mapping, Field::Qty) {
         Some(raw) => match parse_number(&raw) {
             Ok(value) if value.fract().abs() < 1e-9 => {
-                if value < 0.0 {
+                // Broker exports often sign the quantity (sells negative). Only
+                // flag it when the sign contradicts the trade direction.
+                if value < 0.0 && !matches!(kind, Some("option_open_short" | "shares_sell")) {
                     warnings.push("数量为负，已取绝对值。".to_string());
                 }
                 if value.abs() > f64::from(u32::MAX) {
@@ -1334,6 +1422,32 @@ pub fn normalize_row(
         None => None,
     };
 
+    // Firstrade's Chinese export has no fee column: the cash amount is already
+    // net of regulatory fees, so recover a small fee from the difference
+    // between gross consideration and the reported amount.
+    if !mapping.fields.contains_key(&Field::Fees)
+        && matches!(
+            kind,
+            Some("option_open_short" | "option_close" | "shares_buy" | "shares_sell")
+        )
+    {
+        if let (Some(unit_price), Some(total)) = (price, amount) {
+            if qty > 0 && total != 0.0 {
+                let units = f64::from(qty)
+                    * if kind.is_some_and(is_option_kind) {
+                        f64::from(multiplier)
+                    } else {
+                        1.0
+                    };
+                let gross = unit_price * units;
+                let inferred = (gross - total.abs()).abs();
+                if inferred > 1e-6 && inferred <= gross.max(1.0) * 0.5 {
+                    fees = (inferred * 100.0).round() / 100.0;
+                }
+            }
+        }
+    }
+
     if let Some(kind) = kind {
         if price.is_none() && qty > 0 {
             if let Some(total) = amount {
@@ -1422,7 +1536,6 @@ pub fn normalize_row(
         }
     }
 
-    let note = cell(cells, mapping, Field::Note).map(str::to_string);
     let event = if errors.is_empty() {
         Some(CandidateEvent {
             date: date.unwrap_or_default(),
@@ -1481,26 +1594,339 @@ fn excerpt(cells: &[String]) -> String {
     }
 }
 
-pub fn build_preview(
+/// An open short option position available for matching an assignment row
+/// reported as a stock trade by some brokers (Firstrade puts the share
+/// purchase in the statement but not the option assignment itself).
+#[derive(Debug, Clone, PartialEq)]
+pub struct OpenOption {
+    pub symbol: String,
+    pub expiry: String,
+    /// Date the position was opened, so an assignment cannot match a later lot.
+    pub opened_at: String,
+    pub strike: f64,
+    pub right: String,
+    pub multiplier: u32,
+    pub qty: u32,
+}
+
+impl OpenOption {
+    pub fn from_contract(
+        contract: &wheel_core::OptionContract,
+        opened_at: time::Date,
+        qty: u32,
+    ) -> Self {
+        Self {
+            symbol: contract.underlying.clone(),
+            expiry: format_date(contract.expiry),
+            opened_at: format_date(opened_at),
+            strike: contract.strike,
+            right: contract.right.as_str().to_string(),
+            multiplier: contract.multiplier,
+            qty,
+        }
+    }
+}
+
+fn strike_label(strike: f64) -> String {
+    if (strike.fract()).abs() < f64::EPSILON {
+        format!("{strike:.0}")
+    } else {
+        format!("{strike:.2}")
+    }
+}
+
+fn is_assignment_note(note: &str) -> bool {
+    let upper = note.to_uppercase();
+    ["ASSIGN", "指派", "行权", "EXERCIS"]
+        .iter()
+        .any(|word| upper.contains(word))
+}
+
+fn contract_matches(event: &CandidateEvent, open: &OpenOption) -> bool {
+    match (
+        event.expiry.as_deref(),
+        event.strike,
+        event.right.as_deref(),
+    ) {
+        (Some(expiry), Some(strike), Some(right)) => {
+            open.symbol.eq_ignore_ascii_case(&event.symbol)
+                && open.expiry == expiry
+                && (open.strike - strike).abs() < 0.005
+                && open.right.eq_ignore_ascii_case(right)
+                && open.multiplier == event.multiplier
+        }
+        _ => false,
+    }
+}
+
+fn same_contract(left: &OpenOption, right: &OpenOption) -> bool {
+    left.symbol.eq_ignore_ascii_case(&right.symbol)
+        && left.expiry == right.expiry
+        && (left.strike - right.strike).abs() < 0.005
+        && left.right.eq_ignore_ascii_case(&right.right)
+        && left.multiplier == right.multiplier
+}
+
+/// Merge a newly opened contract into the open list. The same contract may be
+/// open in the ledger and again in the statement being imported; keeping two
+/// identical entries would make an assignment look ambiguous.
+fn push_open_option(open: &mut Vec<OpenOption>, option: OpenOption) {
+    if let Some(existing) = open
+        .iter_mut()
+        .find(|position| same_contract(position, &option))
+    {
+        existing.qty = existing.qty.saturating_add(option.qty);
+        if option.opened_at < existing.opened_at {
+            existing.opened_at = option.opened_at;
+        }
+        return;
+    }
+    open.push(option);
+}
+
+fn consume_open_options(open: &mut Vec<OpenOption>, event: &CandidateEvent) {
+    if let Some(position) = open
+        .iter_mut()
+        .find(|position| contract_matches(event, position))
+    {
+        position.qty = position.qty.saturating_sub(event.qty);
+    }
+    open.retain(|position| position.qty > 0);
+}
+
+struct FileAssignment {
+    symbol: String,
+    date: String,
+    strike: f64,
+    right: String,
+    shares: u32,
+}
+
+/// A stock trade tagged `ASSIGNED` is really the share leg of an option
+/// assignment; convert it when exactly one open contract fits so the ledger
+/// closes the option and books the shares at the strike in one event.
+fn match_assignment_row(
+    rows: &mut [CandidateRow],
+    index: usize,
+    open: &mut Vec<OpenOption>,
+    file_assignments: &[FileAssignment],
+) {
+    let Some(event) = rows[index].event.clone() else {
+        return;
+    };
+    let buying = event.kind == "shares_buy";
+    let wanted_right = if buying { "P" } else { "C" };
+    // Schwab-style exports report the option assignment and the share trade as
+    // two rows; the share row must not create a second assignment.
+    let covered = file_assignments.iter().any(|assignment| {
+        assignment.symbol.eq_ignore_ascii_case(&event.symbol)
+            && assignment.date == event.date
+            && assignment.right == wanted_right
+            && (assignment.strike - event.price).abs() < 0.005
+            && assignment.shares >= event.qty
+    });
+    if covered {
+        rows[index].status = RowStatus::Duplicate;
+        rows[index].selected_by_default = false;
+        rows[index].messages.push(format!(
+            "本文件已有同日的期权指派记录，该股票{}行默认不导入，以免重复计算持股。",
+            if buying { "买入" } else { "卖出" }
+        ));
+        return;
+    }
+    let candidates: Vec<usize> = open
+        .iter()
+        .enumerate()
+        .filter(|(_, position)| {
+            position.qty > 0
+                && position.symbol.eq_ignore_ascii_case(&event.symbol)
+                && position.right == wanted_right
+                && position.opened_at.as_str() <= event.date.as_str()
+                && position.expiry.as_str() >= event.date.as_str()
+                && (position.strike - event.price).abs() < 0.005
+                && position.multiplier > 0
+                && event.qty % position.multiplier == 0
+                && event.qty / position.multiplier > 0
+                && position.qty >= event.qty / position.multiplier
+        })
+        .map(|(position, _)| position)
+        .collect();
+
+    match candidates.as_slice() {
+        [] => {
+            rows[index].status = RowStatus::Error;
+            rows[index].selected_by_default = false;
+            rows[index].messages.push(format!(
+                "该行标注 ASSIGNED，但未找到可匹配的未平仓 {}：需要同标的、行权价 {}、到期日不早于 {}、手数足够。请先补记对应的卖 {}，或把类型改为股票{}。",
+                if buying { "Put" } else { "Call" },
+                strike_label(event.price),
+                event.date,
+                if buying { "Put" } else { "Call" },
+                if buying { "买入" } else { "卖出" },
+            ));
+        }
+        [only] => {
+            let position = open[*only].clone();
+            let contracts = event.qty / position.multiplier;
+            let mut converted = event;
+            converted.kind = "option_assign".to_string();
+            converted.qty = contracts;
+            converted.price = 0.0;
+            converted.amount = 0.0;
+            converted.expiry = Some(position.expiry.clone());
+            converted.strike = Some(position.strike);
+            converted.right = Some(position.right.clone());
+            converted.multiplier = position.multiplier;
+            rows[index].messages.push(format!(
+                "已匹配未平仓合约 {} {} {}{}，按指派 {} 手导入。",
+                position.symbol,
+                position.expiry,
+                strike_label(position.strike),
+                position.right,
+                contracts
+            ));
+            rows[index].event = Some(converted);
+            open[*only].qty = open[*only].qty.saturating_sub(contracts);
+            open.retain(|position| position.qty > 0);
+        }
+        _ => {
+            let names = candidates
+                .iter()
+                .map(|position| {
+                    format!(
+                        "{} {}{}",
+                        open[*position].expiry,
+                        strike_label(open[*position].strike),
+                        open[*position].right
+                    )
+                })
+                .collect::<Vec<_>>()
+                .join("、");
+            rows[index].status = RowStatus::Error;
+            rows[index].selected_by_default = false;
+            rows[index].messages.push(format!(
+                "该行标注 ASSIGNED，但匹配到多个未平仓合约：{names}；请手工改为对应的指派记录。"
+            ));
+        }
+    }
+}
+
+/// Replay the candidate rows in date order to keep track of open contracts,
+/// then upgrade stock rows flagged `ASSIGNED` into assignment events.
+fn apply_assignments(rows: &mut [CandidateRow], open_options: &[OpenOption]) {
+    let mut open = open_options.to_vec();
+    let file_assignments: Vec<FileAssignment> = rows
+        .iter()
+        .filter_map(|row| {
+            let event = row.event.as_ref()?;
+            if event.kind != "option_assign" {
+                return None;
+            }
+            let (Some(strike), Some(right)) = (event.strike, event.right.clone()) else {
+                return None;
+            };
+            Some(FileAssignment {
+                symbol: event.symbol.clone(),
+                date: event.date.clone(),
+                strike,
+                right,
+                shares: event.qty.saturating_mul(event.multiplier),
+            })
+        })
+        .collect();
+    let mut order: Vec<usize> = rows
+        .iter()
+        .enumerate()
+        .filter(|(_, row)| row.event.is_some())
+        .map(|(index, _)| index)
+        .collect();
+    order.sort_by(|&left, &right| {
+        let left_event = rows[left].event.as_ref().unwrap();
+        let right_event = rows[right].event.as_ref().unwrap();
+        left_event
+            .date
+            .cmp(&right_event.date)
+            .then(rows[left].row_number.cmp(&rows[right].row_number))
+    });
+
+    for index in order {
+        let Some(event) = rows[index].event.clone() else {
+            continue;
+        };
+        match event.kind.as_str() {
+            "option_open_short" => {
+                if let (Some(expiry), Some(strike), Some(right)) =
+                    (event.expiry.clone(), event.strike, event.right.clone())
+                {
+                    push_open_option(
+                        &mut open,
+                        OpenOption {
+                            symbol: event.symbol.clone(),
+                            expiry,
+                            opened_at: event.date.clone(),
+                            strike,
+                            right,
+                            multiplier: event.multiplier,
+                            qty: event.qty,
+                        },
+                    );
+                }
+            }
+            "option_close" | "option_expire" | "option_assign" => {
+                consume_open_options(&mut open, &event);
+            }
+            "shares_buy" | "shares_sell"
+                if event.note.as_deref().is_some_and(is_assignment_note) =>
+            {
+                match_assignment_row(rows, index, &mut open, &file_assignments);
+            }
+            _ => {}
+        }
+    }
+}
+
+#[cfg(test)]
+fn build_preview(
     document: &ParsedDocument,
     mapping: ColumnMapping,
     mapping_source: &str,
     account: &str,
     existing: &BTreeSet<String>,
 ) -> ImportPreview {
+    build_preview_with_positions(document, mapping, mapping_source, account, existing, &[])
+}
+
+pub fn build_preview_with_positions(
+    document: &ParsedDocument,
+    mapping: ColumnMapping,
+    mapping_source: &str,
+    account: &str,
+    existing: &BTreeSet<String>,
+    open_options: &[OpenOption],
+) -> ImportPreview {
     let mapping = ColumnMapping {
         has_header: Some(document.has_header),
         ..mapping
     };
     let mut rows = Vec::with_capacity(document.records.len());
-    let mut seen: BTreeSet<String> = BTreeSet::new();
-    let mut counts = ImportCounts::default();
 
     for (offset, record) in document.records.iter().enumerate() {
         if is_blank(&record.cells) {
             continue;
         }
-        let mut row = normalize_row(offset as u32 + 1, record.line, &record.cells, &mapping);
+        rows.push(normalize_row(
+            offset as u32 + 1,
+            record.line,
+            &record.cells,
+            &mapping,
+        ));
+    }
+
+    apply_assignments(&mut rows, open_options);
+
+    let mut seen: BTreeSet<String> = BTreeSet::new();
+    let mut counts = ImportCounts::default();
+    for row in &mut rows {
         if let Some(event) = &row.event {
             let fingerprint = fingerprint_candidate(event, account);
             if existing.contains(&fingerprint) {
@@ -1525,7 +1951,6 @@ pub fn build_preview(
             counts.selected += 1;
         }
         counts.total += 1;
-        rows.push(row);
     }
 
     let mut warnings = document.warnings.clone();
@@ -1534,6 +1959,9 @@ pub fn build_preview(
     // before the user commits a file whose rows are the other way around.
     let mut same_day: BTreeMap<(&str, &str), (bool, bool)> = BTreeMap::new();
     for row in &rows {
+        if matches!(row.status, RowStatus::Duplicate | RowStatus::Error) {
+            continue;
+        }
         let Some(event) = row.event.as_ref() else {
             continue;
         };
@@ -1568,6 +1996,7 @@ pub fn build_preview(
         rows,
         counts,
         warnings,
+        replacement: None,
     }
 }
 
@@ -1676,6 +2105,104 @@ pub fn fingerprint_existing(event: &Event) -> String {
         event.fees,
         event.amount,
     )
+}
+
+fn replacement_matches(
+    event: &Event,
+    symbols: &BTreeSet<String>,
+    date_from: &str,
+    date_to: &str,
+) -> bool {
+    let date = format_date(event.occurred_at);
+    symbols.contains(&event.symbol) && date_from <= date.as_str() && date.as_str() <= date_to
+}
+
+fn replacement_event(event: &Event) -> ReplacementEvent {
+    let (expiry, strike, right) = match &event.contract {
+        Some(contract) => (
+            Some(format_date(contract.expiry)),
+            Some(contract.strike),
+            Some(contract.right.as_str().to_string()),
+        ),
+        None => (None, None, None),
+    };
+    ReplacementEvent {
+        id: event.id.clone(),
+        date: format_date(event.occurred_at),
+        kind: crate::store::kind_to_str(event.kind).to_string(),
+        symbol: event.symbol.clone(),
+        expiry,
+        strike,
+        right,
+        qty: event.qty,
+        price: event.price,
+        fees: event.fees,
+        amount: event.amount,
+        note: Some(event.note.clone()),
+    }
+}
+
+/// The ledger rows a replace-mode import would remove: same symbols, inside the
+/// statement's date range. Rows outside the range stay untouched.
+pub fn replacement_preview(rows: &[CandidateRow], existing: &[Event]) -> ReplacementPreview {
+    let mut symbols: BTreeSet<String> = BTreeSet::new();
+    let mut date_from: Option<String> = None;
+    let mut date_to: Option<String> = None;
+    for row in rows {
+        if matches!(row.status, RowStatus::Error) {
+            continue;
+        }
+        let Some(event) = row.event.as_ref() else {
+            continue;
+        };
+        let symbol = event.symbol.trim().to_ascii_uppercase();
+        if !symbol.is_empty() {
+            symbols.insert(symbol);
+        }
+        let date = event.date.trim();
+        if date.is_empty() {
+            continue;
+        }
+        if date_from.as_deref().is_none_or(|value| date < value) {
+            date_from = Some(date.to_string());
+        }
+        if date_to.as_deref().is_none_or(|value| date > value) {
+            date_to = Some(date.to_string());
+        }
+    }
+    let symbols: Vec<String> = symbols.into_iter().collect();
+    let Some((date_from, date_to)) = date_from.zip(date_to) else {
+        return ReplacementPreview {
+            symbols,
+            ..ReplacementPreview::default()
+        };
+    };
+    let symbol_set: BTreeSet<String> = symbols.iter().cloned().collect();
+    let events = existing
+        .iter()
+        .filter(|event| replacement_matches(event, &symbol_set, &date_from, &date_to))
+        .map(replacement_event)
+        .collect();
+    ReplacementPreview {
+        symbols,
+        date_from: Some(date_from),
+        date_to: Some(date_to),
+        events,
+    }
+}
+
+/// Ids of the ledger rows inside `symbols` and `[date_from, date_to]`.
+pub fn replacement_targets(
+    symbols: &BTreeSet<String>,
+    date_from: &str,
+    date_to: &str,
+    existing: &[Event],
+) -> Vec<String> {
+    existing
+        .iter()
+        .filter(|event| replacement_matches(event, symbols, date_from, date_to))
+        .map(|event| event.id.clone())
+        .collect()
 }
 
 pub fn sanitize_origin(origin: &str) -> String {
@@ -2223,9 +2750,179 @@ mod tests {
         assert_eq!(mapping.fields.get(&Field::Note), Some(&2));
         assert_eq!(mapping.fields.get(&Field::Fees), Some(&7));
 
+        let firstrade = row(&[
+            "日期",
+            "交易类别",
+            "数量",
+            "说明",
+            "代号",
+            "账户类别",
+            "价格",
+            "金额",
+        ]);
+        let (mapping, warnings) = auto_map_with_preset(&firstrade, Some("firstrade"));
+        assert_eq!(mapping.fields.get(&Field::Date), Some(&0));
+        assert_eq!(mapping.fields.get(&Field::Action), Some(&1));
+        assert_eq!(mapping.fields.get(&Field::Qty), Some(&2));
+        assert_eq!(mapping.fields.get(&Field::Note), Some(&3));
+        assert_eq!(mapping.fields.get(&Field::Symbol), Some(&4));
+        assert_eq!(mapping.fields.get(&Field::Price), Some(&6));
+        assert_eq!(mapping.fields.get(&Field::Amount), Some(&7));
+        assert!(warnings.iter().any(|warning| warning.contains("第一证券")));
+
         let (_, warnings) = auto_map_with_preset(&ibkr, Some("unknown"));
         assert!(warnings
             .iter()
             .any(|warning| warning.contains("未知的券商预设")));
+    }
+
+    const FIRSTRADE_CN: &str = "日期,交易类别,数量,说明,代号,账户类别,价格,金额\n\
+2026-11-20,卖出,-1,CALL TEST 05/21/27 55 OPEN,TEST270521C00055000,融资,1.7,169.97\n\
+2026-11-20,买进,1,CALL TEST 12/04/26 50 CLOSING,TEST261204C00050000,融资,0.04,-4.02\n\
+2026-11-06,卖出,-1,CALL TEST 12/04/26 50 OPEN,TEST261204C00050000,融资,0.57,56.97\n\
+2026-11-05,买进,100,TEST ETF 1 ASSIGNED,TEST,融资,55,\"-5,500.00\"\n\
+2026-10-02,买进,1,PUT TEST 10/30/26 45 CLOSING,TEST261030P00045000,融资,0.13,-13.02\n\
+2026-10-02,卖出,-1,PUT TEST 11/20/26 55 OPEN,TEST261120P00055000,融资,1.98,197.97\n\
+2026-09-17,买进,1,PUT TEST 11/20/26 45 CLOSING,TEST261120P00045000,融资,1.2,-120.02\n\
+2026-09-15,买进,1,PUT TEST 10/09/26 50 CLOSING,TEST261009P00050000,融资,1.27,-127.02\n\
+2026-09-15,买进,1,PUT TEST 10/02/26 46 CLOSING,TEST261002P00046000,融资,0.37,-37.02\n\
+2026-09-15,卖出,-1,PUT TEST 10/30/26 45 OPEN,TEST261030P00045000,融资,1,99.97\n\
+2026-09-15,卖出,-1,PUT TEST 11/20/26 45 OPEN,TEST261120P00045000,融资,1.58,157.97\n\
+2026-09-09,卖出,-1,PUT TEST 10/09/26 50 OPEN,TEST261009P00050000,融资,0.9,89.97\n\
+2026-09-01,卖出,-1,PUT TEST 10/02/26 46 OPEN,TEST261002P00046000,融资,0.55,54.97\n";
+
+    fn preview_row(preview: &ImportPreview, row_number: u32) -> &CandidateRow {
+        preview
+            .rows
+            .iter()
+            .find(|row| row.row_number == row_number)
+            .unwrap()
+    }
+
+    #[test]
+    fn firstrade_chinese_headers_map_with_and_without_preset() {
+        let document = parse_document(FIRSTRADE_CN, None, None).unwrap();
+        assert!(document.has_header);
+        let (mapping, _) = auto_map(&document.headers);
+        assert_eq!(mapping.fields.get(&Field::Date), Some(&0));
+        assert_eq!(mapping.fields.get(&Field::Action), Some(&1));
+        assert_eq!(mapping.fields.get(&Field::Qty), Some(&2));
+        assert_eq!(mapping.fields.get(&Field::Note), Some(&3));
+        assert_eq!(mapping.fields.get(&Field::Symbol), Some(&4));
+        assert_eq!(mapping.fields.get(&Field::Price), Some(&6));
+        assert_eq!(mapping.fields.get(&Field::Amount), Some(&7));
+        assert!(validate_mapping(&mapping, document.headers.len()).is_ok());
+    }
+
+    #[test]
+    fn firstrade_rows_infer_option_kinds_and_fees() {
+        let document = parse_document(FIRSTRADE_CN, None, None).unwrap();
+        let (mapping, _) = auto_map_with_preset(&document.headers, Some("firstrade"));
+        let preview = build_preview(&document, mapping, "preset", "main", &BTreeSet::new());
+        assert_eq!(preview.counts.total, 13);
+        assert_eq!(preview.counts.error, 0);
+
+        let open = preview_row(&preview, 1).event.clone().unwrap();
+        assert_eq!(open.kind, "option_open_short");
+        assert_eq!(open.symbol, "TEST");
+        assert_eq!(open.qty, 1);
+        assert_eq!(open.price, 1.7);
+        assert!((open.fees - 0.03).abs() < 1e-9);
+        assert_eq!(open.expiry.as_deref(), Some("2027-05-21"));
+        assert_eq!(open.strike, Some(55.0));
+        assert_eq!(open.right.as_deref(), Some("C"));
+        // Signed quantities from a sell row should not raise warnings.
+        assert!(!preview_row(&preview, 1)
+            .messages
+            .iter()
+            .any(|message| message.contains("数量为负")));
+
+        let close = preview_row(&preview, 2).event.clone().unwrap();
+        assert_eq!(close.kind, "option_close");
+        assert_eq!(close.expiry.as_deref(), Some("2026-12-04"));
+        assert_eq!(close.strike, Some(50.0));
+        assert!((close.fees - 0.02).abs() < 1e-9);
+    }
+
+    #[test]
+    fn firstrade_assigned_stock_row_becomes_an_assignment() {
+        let document = parse_document(FIRSTRADE_CN, None, None).unwrap();
+        let (mapping, _) = auto_map_with_preset(&document.headers, Some("firstrade"));
+        let preview = build_preview(&document, mapping, "preset", "main", &BTreeSet::new());
+        let row = preview_row(&preview, 4);
+        assert_eq!(row.status, RowStatus::Ok);
+        let event = row.event.clone().unwrap();
+        assert_eq!(event.kind, "option_assign");
+        assert_eq!(event.qty, 1);
+        assert_eq!(event.price, 0.0);
+        assert_eq!(event.amount, 0.0);
+        assert_eq!(event.fees, 0.0);
+        assert_eq!(event.expiry.as_deref(), Some("2026-11-20"));
+        assert_eq!(event.strike, Some(55.0));
+        assert_eq!(event.right.as_deref(), Some("P"));
+        assert!(row
+            .messages
+            .iter()
+            .any(|message| message.contains("已匹配未平仓合约")));
+    }
+
+    #[test]
+    fn assigned_row_without_open_contract_is_flagged() {
+        let text = "日期,交易类别,数量,说明,代号,账户类别,价格,金额\n\
+            2026-11-05,买进,100,TEST ETF 1 ASSIGNED,TEST,融资,55,\"-5,500.00\"\n";
+        let document = parse_document(text, None, None).unwrap();
+        let (mapping, _) = auto_map_with_preset(&document.headers, Some("firstrade"));
+        let preview = build_preview(&document, mapping, "preset", "main", &BTreeSet::new());
+        let row = &preview.rows[0];
+        assert_eq!(row.status, RowStatus::Error);
+        assert!(row
+            .messages
+            .iter()
+            .any(|message| message.contains("未找到可匹配的未平仓")));
+    }
+
+    #[test]
+    fn explicit_assignment_row_keeps_the_share_row_out() {
+        let text = "日期,交易类别,数量,说明,代号,账户类别,价格,金额\n\
+            2026-01-02,卖出,-1,PUT TEST 02/20/26 55 OPEN,TEST260220P00055000,融资,1.5,149.97\n\
+            2026-02-20,买进,1,PUT TEST 02/20/26 55 ASSIGNED,TEST260220P00055000,融资,0,0\n\
+            2026-02-20,买进,100,TEST ETF 1 ASSIGNED,TEST,融资,55,\"-5,500.00\"\n";
+        let document = parse_document(text, None, None).unwrap();
+        let (mapping, _) = auto_map_with_preset(&document.headers, Some("firstrade"));
+        let preview = build_preview(&document, mapping, "preset", "main", &BTreeSet::new());
+        assert_eq!(preview.counts.error, 0);
+
+        let assignment = preview.rows[1].event.clone().unwrap();
+        assert_eq!(assignment.kind, "option_assign");
+        assert_eq!(assignment.qty, 1);
+        assert_eq!(assignment.strike, Some(55.0));
+
+        let shares = &preview.rows[2];
+        assert_eq!(shares.status, RowStatus::Duplicate);
+        assert!(!shares.selected_by_default);
+        assert!(shares
+            .messages
+            .iter()
+            .any(|message| message.contains("已有同日的期权指派记录")));
+    }
+
+    #[test]
+    fn plain_buy_sell_actions_follow_contract_presence() {
+        assert_eq!(
+            kind_from_action("买入", true),
+            ActionResult::Kind("option_close")
+        );
+        assert_eq!(
+            kind_from_action("卖出", true),
+            ActionResult::Kind("option_open_short")
+        );
+        assert_eq!(
+            kind_from_action("买进", false),
+            ActionResult::Kind("shares_buy")
+        );
+        assert_eq!(
+            kind_from_action("卖出", false),
+            ActionResult::Kind("shares_sell")
+        );
     }
 }
