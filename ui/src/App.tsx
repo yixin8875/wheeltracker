@@ -21,7 +21,8 @@ import { AppSidebar, type NavGroup } from '@/components/app-sidebar';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/native-select';
-import { Footnote, Stat, StatGrid } from '@/components/page-kit';
+import { Footnote } from '@/components/page-kit';
+import { cn } from '@/lib/utils';
 import { MarketPage, usePortfolioQuotes, latestPrice, quoteTime } from './MarketData';
 import type { Account, AllAccountsOverview, AllAccountsReports, AllHoldings, AnnualReport, AppInfo, Campaign, CampaignNote, Dashboard, Detail, EventRow, InsightItem, Ledger, MonthlyIncome, NewEvent, OnboardingStatus, Position, Price, RestoreStatus, TodoView } from './types';
 import { api, chainStatusLabel, chainTime, desktop, labels, money, percent, pnlLabel, pnlTone, today } from './lib';
@@ -96,6 +97,30 @@ function campaignExpiry(campaign: Campaign) {
 }
 function campaignPnl(campaign: Campaign) {
   return campaign.realizedPnl ?? campaign.premiumRealized + campaign.sharePnl + campaign.dividends + campaign.adjustments;
+}
+
+function SummaryStrip({ data }: { data: Dashboard | null }) {
+  const items = [
+    { label: <GlossaryTerm id="premiumRealized" />, value: money(data?.summary.premiumRealized ?? 0), hint: '已经了结的期权净收入' },
+    { label: <GlossaryTerm id="premiumOpen" />, value: money(data?.summary.premiumOpen ?? 0), hint: `${data?.summary.openContracts ?? 0} 手合约仍待了结` },
+    { label: <GlossaryTerm id="collateral" />, value: money(data?.summary.collateral ?? 0), hint: '按行权价计算' },
+    {
+      label: '进行中的战役',
+      value: <>{data?.summary.activeCampaigns ?? 0}<span className="ml-1 text-xs font-normal text-muted-foreground">个</span></>,
+      hint: `持股共 ${data?.summary.sharesHeld ?? 0} 股`,
+    },
+  ];
+  return (
+    <div role="group" aria-label="账户摘要" className="grid gap-3 rounded-xl border bg-card px-4 py-3 sm:grid-cols-2 xl:grid-cols-4">
+      {items.map((item, index) => (
+        <div key={index} className={cn('min-w-0', index > 0 && 'xl:border-l xl:border-border xl:pl-4')}>
+          <p className="text-xs text-muted-foreground">{item.label}</p>
+          <p className={cn('num mt-0.5 text-lg font-semibold tracking-tight', index === 0 && 'text-banked')}>{item.value}</p>
+          <p className="text-xs text-muted-foreground">{item.hint}</p>
+        </div>
+      ))}
+    </div>
+  );
 }
 
 export default function App() {
@@ -626,16 +651,7 @@ export default function App() {
                     A 纯股票成本 · B 扣除已落袋净权利金 · C′ 再扣除未平仓净权利金。
                     {settings?.includeDividendsInCost ? '当前分红计入 B/C′ 成本。' : '当前分红不摊薄成本。'}
                   </Footnote>
-                  <StatGrid>
-                    <Stat label={<GlossaryTerm id="premiumRealized" />} value={money(data?.summary.premiumRealized ?? 0)} hint="已经了结的期权净收入" />
-                    <Stat label={<GlossaryTerm id="premiumOpen" />} value={money(data?.summary.premiumOpen ?? 0)} hint={`${data?.summary.openContracts ?? 0} 手合约仍待了结`} />
-                    <Stat label={<GlossaryTerm id="collateral" />} value={money(data?.summary.collateral ?? 0)} hint="按行权价计算" />
-                    <Stat
-                      label="进行中的战役"
-                      value={<>{data?.summary.activeCampaigns ?? 0}<span className="ml-1 text-base font-normal text-muted-foreground">个</span></>}
-                      hint={`持股共 ${data?.summary.sharesHeld ?? 0} 股`}
-                    />
-                  </StatGrid>
+                  <SummaryStrip data={data} />
                   {data && <AccountCashPanel summary={data.summary} onEntry={kind => startEntry({ kind })} onReconcile={() => setReconcileOpen(true)} />}
                   <TodoCard todos={todos} onAction={actOnTodo} onOpenExpiry={() => setPage('expiry')} />
                   <ReminderCard positions={positions} leadDays={leadDays} onOpenExpiry={() => setPage('expiry')} onOpenCalendar={() => setPage('calendar')} onOpenCampaign={openCampaign} />
@@ -1020,6 +1036,49 @@ function ViewSwitch<T extends string>({ value, options, onChange, label }: {
   );
 }
 
+const WHEEL_STEPS = ['卖 Put', '指派', 'Covered Call', '结束'] as const;
+
+function WheelCycle({ campaign: c }: { campaign: Campaign }) {
+  const current = c.status === 'closed' ? 3 : c.shares > 0 ? 2 : 0;
+  return (
+    <ol className="mt-3 flex items-center" aria-label={`车轮周期：${WHEEL_STEPS[current]}`}>
+      {WHEEL_STEPS.map((step, index) => {
+        const done = c.status === 'closed' || index < current;
+        const active = c.status !== 'closed' && index === current;
+        return (
+          <li
+            key={step}
+            aria-current={active ? 'step' : undefined}
+            className={cn('flex items-center', index < WHEEL_STEPS.length - 1 && 'flex-1')}
+          >
+            <span
+              aria-hidden="true"
+              className={cn(
+                'size-2 shrink-0 rounded-full',
+                done ? 'bg-banked' : active ? 'bg-foreground ring-2 ring-foreground/15' : 'bg-muted-foreground/30',
+              )}
+            />
+            <span
+              className={cn(
+                'ml-1.5 whitespace-nowrap text-[11px] leading-none',
+                done ? 'text-banked' : active ? 'font-medium text-foreground' : 'text-muted-foreground/70',
+              )}
+            >
+              {step}
+            </span>
+            {index < WHEEL_STEPS.length - 1 && (
+              <span
+                aria-hidden="true"
+                className={cn('mx-2 h-px flex-1', index < current ? 'bg-banked/40' : 'bg-border')}
+              />
+            )}
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
 function CostRuler({ campaign: c }: { campaign: Campaign }) {
   if (c.costB == null || c.price == null) return null;
   const values = [c.costB, c.price, ...(c.costA != null ? [c.costA] : [])];
@@ -1036,16 +1095,65 @@ function CostRuler({ campaign: c }: { campaign: Campaign }) {
   const gain = c.price >= c.costB;
   const left = Math.min(cost, price);
   const width = Math.abs(price - cost);
-  const labelsFit = width >= 10;
+  const margin = c.safetyMargin;
   return (
-    <div className="relative mt-3 h-9 max-w-[520px]" role="img" aria-label={`成本线 ${money(c.costB)}，现价 ${money(c.price)}${c.safetyMargin != null ? `，距成本线 ${percent(c.safetyMargin)}` : ''}`}>
-      <span className="absolute inset-x-0 top-2.5 h-0.5 rounded bg-muted" />
-      <span className={`absolute top-2.5 h-0.5 rounded ${gain ? 'bg-success' : 'bg-destructive'}`} style={{ left: `${left}%`, width: `${width}%` }} />
-      {plain != null && <span className="absolute top-1 h-3.5 w-px bg-muted-foreground/60" style={{ left: `${plain}%` }} />}
-      <span className="absolute top-0.5 h-4.5 w-0.5 bg-foreground" style={{ left: `${cost}%` }} />
-      <span className="absolute top-0.5 h-4.5 w-0.5 bg-info" style={{ left: `${price}%` }} />
-      {labelsFit && <span className="absolute top-5 -translate-x-1/2 text-xs text-info-foreground" style={{ left: `${clamp(cost, 6, 94)}%` }}>成本</span>}
-      <span className="absolute top-5 -translate-x-1/2 text-xs text-muted-foreground" style={{ left: `${clamp(price, 6, 94)}%` }}>现价</span>
+    <div
+      className="mt-4"
+      role="img"
+      aria-label={`成本线 ${money(c.costB)}，现价 ${money(c.price)}${margin != null ? `，距成本线 ${percent(margin)}` : ''}`}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs">
+        <span className="min-w-0 truncate">
+          <span className="text-muted-foreground">成本线 </span>
+          <strong className="num font-medium">{money(c.costB)}</strong>
+        </span>
+        {margin != null && (
+          <span
+            className={cn(
+              'num shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium',
+              gain ? 'bg-banked/10 text-banked' : 'bg-destructive/10 text-destructive-foreground',
+            )}
+          >
+            安全垫 {percent(margin)}
+          </span>
+        )}
+        <span className="shrink-0 text-right">
+          <span className="text-muted-foreground">现价 </span>
+          <strong className="num font-medium">{money(c.price)}</strong>
+        </span>
+      </div>
+      <div className="relative mt-2.5 h-7">
+        <span className="absolute inset-x-0 top-3 h-1.5 rounded-full bg-muted" />
+        <span
+          className={cn('absolute top-3 h-1.5 rounded-full', gain ? 'bg-banked' : 'bg-destructive')}
+          style={{ left: `${left}%`, width: `${Math.max(width, 0.75)}%` }}
+        />
+        {plain != null && (
+          <span
+            aria-hidden="true"
+            className="absolute top-2 h-3 w-px bg-muted-foreground/50"
+            style={{ left: `${plain}%` }}
+          />
+        )}
+        <span
+          aria-hidden="true"
+          className="absolute top-0.5 h-6 w-0.5 rounded-full bg-foreground"
+          style={{ left: `${cost}%` }}
+        />
+        <span
+          aria-hidden="true"
+          className={cn('absolute top-0.5 h-6 w-0.5 rounded-full', gain ? 'bg-banked' : 'bg-destructive')}
+          style={{ left: `${price}%` }}
+        />
+      </div>
+      <div className="mt-1 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
+        {c.costA != null ? (
+          <span>
+            纯股票成本 <span className="num text-foreground/80">{money(c.costA)}</span>
+          </span>
+        ) : <span />}
+        <span>{gain ? '现价高于成本线' : '现价低于成本线'}</span>
+      </div>
     </div>
   );
 }
@@ -1081,6 +1189,8 @@ function CampaignCard({ campaign: c, quote, note, onOpen, variant = 'row' }: { c
         </div>
       </div>
 
+      <WheelCycle campaign={c} />
+
       <div className="campaign-cost mt-4">
         <div className="cost-focus">
           <span className="cost-label text-xs text-muted-foreground">
@@ -1090,7 +1200,7 @@ function CampaignCard({ campaign: c, quote, note, onOpen, variant = 'row' }: { c
                 ? <GlossaryTerm id="costB">已落袋有效成本 / 股</GlossaryTerm>
                 : <GlossaryTerm id="premiumRealized">累计已落袋净收租</GlossaryTerm>}
           </span>
-          <strong className="num mt-0.5 block text-2xl font-semibold tracking-tight">
+          <strong className="num mt-0.5 block text-[2rem] leading-none font-semibold tracking-tight">
             {money(c.status === 'closed' ? c.realizedPnl : c.shares ? c.costB : c.premiumRealized)}
           </strong>
           {c.costB != null && c.costB <= 0 && <small className="text-xs text-success-foreground">成本已归零</small>}
@@ -1100,7 +1210,7 @@ function CampaignCard({ campaign: c, quote, note, onOpen, variant = 'row' }: { c
           <div className="cost-breakdown mt-4 grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-4">
             <div className="grid gap-0.5"><span className="text-xs text-muted-foreground"><GlossaryTerm id="costA" /></span><strong className="num text-sm font-medium">{money(c.costA)}</strong></div>
             <div className="grid gap-0.5"><span className="text-xs text-muted-foreground"><GlossaryTerm id="costC" /></span><strong className="num text-sm font-medium">{money(c.costC)}</strong></div>
-            <div className="grid gap-0.5"><span className="text-xs text-muted-foreground"><GlossaryTerm id="premiumRealized" /></span><strong className="num text-sm font-medium">{money(c.premiumRealized)}</strong></div>
+            <div className="grid gap-0.5"><span className="text-xs text-muted-foreground"><GlossaryTerm id="premiumRealized" /></span><strong className="num text-sm font-medium text-banked">{money(c.premiumRealized)}</strong></div>
             <div className="grid gap-0.5"><span className="text-xs text-muted-foreground"><GlossaryTerm id="premiumOpen" /></span><strong className="num text-sm font-medium">{money(c.premiumOpen)}</strong></div>
           </div>
         )}

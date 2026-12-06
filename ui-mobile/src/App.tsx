@@ -172,6 +172,49 @@ function CampaignBadge({ campaign }: { campaign: Campaign }) {
   )
 }
 
+const WHEEL_STEPS = ['卖 Put', '指派', 'Covered Call', '结束'] as const
+
+function CampaignCycle({ campaign }: { campaign: Campaign }) {
+  const current = campaign.status === 'closed' ? 3 : campaign.shares > 0 ? 2 : 0
+  return (
+    <ol className="flex items-center" aria-label={`车轮周期：${WHEEL_STEPS[current]}`}>
+      {WHEEL_STEPS.map((step, index) => {
+        const done = campaign.status === 'closed' || index < current
+        const active = campaign.status !== 'closed' && index === current
+        return (
+          <li
+            key={step}
+            aria-current={active ? 'step' : undefined}
+            className={cn('flex items-center', index < WHEEL_STEPS.length - 1 && 'flex-1')}
+          >
+            <span
+              aria-hidden="true"
+              className={cn(
+                'size-1.5 shrink-0 rounded-full',
+                done ? 'bg-banked' : active ? 'bg-foreground ring-2 ring-foreground/15' : 'bg-muted-foreground/30',
+              )}
+            />
+            <span
+              className={cn(
+                'ml-1 whitespace-nowrap text-[11px] leading-none',
+                done ? 'text-banked' : active ? 'font-medium text-foreground' : 'text-muted-foreground/70',
+              )}
+            >
+              {step}
+            </span>
+            {index < WHEEL_STEPS.length - 1 && (
+              <span
+                aria-hidden="true"
+                className={cn('mx-1.5 h-px flex-1', index < current ? 'bg-banked/40' : 'bg-border')}
+              />
+            )}
+          </li>
+        )
+      })}
+    </ol>
+  )
+}
+
 export default function App() {
   const [data, setData] = useState<Overview | null>(null)
   const [tab, setTab] = useState<Tab>('home')
@@ -579,7 +622,8 @@ function Home({
                     </div>
                   </CardHeader>
                   <CardPanel className="p-4 pt-0">
-                    <div className="border-t pt-3">
+                    <CampaignCycle campaign={campaign} />
+                    <div className="mt-3 border-t pt-3">
                       <div className="flex items-end justify-between gap-3">
                         <div className="min-w-0">
                           <p className="text-[11px] text-muted-foreground">{primaryLabel}</p>
@@ -587,7 +631,7 @@ function Home({
                             {money(primary)}
                           </p>
                           {campaign.costB != null && campaign.costB <= 0 && (
-                            <p className="text-[11px] text-success-foreground">成本已归零</p>
+                            <p className="text-[11px] text-banked">成本已归零</p>
                           )}
                         </div>
                         <div className="grid shrink-0 gap-0.5 text-right text-[11px] text-muted-foreground">
@@ -602,7 +646,7 @@ function Home({
                         </div>
                       </div>
                       <div className="mt-3 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
-                        <span>已落袋 {money(campaign.premiumRealized)}</span>
+                        <span>已落袋 <span className="num text-banked">{money(campaign.premiumRealized)}</span></span>
                         <span>未平仓 {money(campaign.premiumOpen)}</span>
                         {campaign.safetyMargin !== null && (
                           <span
@@ -610,7 +654,7 @@ function Home({
                               'num',
                               campaign.safetyMargin < 0
                                 ? 'text-destructive-foreground'
-                                : 'text-success-foreground',
+                                : 'text-banked',
                             )}
                           >
                             安全边际 {percent(campaign.safetyMargin)}
