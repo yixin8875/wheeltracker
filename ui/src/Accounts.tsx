@@ -6,6 +6,7 @@ import { Card, CardDescription, CardHeader, CardPanel, CardTitle } from '@/compo
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
 import { Input } from '@/components/ui/input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Modal } from '@/components/modal';
 import { api } from './lib';
 import type { Account } from './types';
 
@@ -214,16 +215,14 @@ export function AccountsPanel({ accounts, currentId, onSwitch, onAccounts, onNot
         <p className="footnote text-xs leading-relaxed text-muted-foreground">账户名称不可重复；单个账本最多 50 个账户（含已归档）。</p>
 
         {pendingDelete && (
-          <div className="modal-backdrop fixed inset-0 z-50 grid place-items-center bg-black/40 p-4 backdrop-blur-sm">
-            <section role="dialog" aria-modal="true" aria-labelledby="delete-account-title" className="modal w-full max-w-md space-y-3 rounded-2xl border bg-card p-5 shadow-xl">
-              <h2 id="delete-account-title" className="font-heading text-base font-semibold">确认删除空账户「{pendingDelete.name}」？</h2>
-              <p className="text-sm text-muted-foreground">删除后账户从列表中移除。只有没有任何交易记录（含已撤销）的账户可以删除；此操作不可撤销。</p>
-              <div className="flex justify-end gap-2">
-                <Button variant="outline" size="sm" autoFocus disabled={busy} onClick={() => setPendingDelete(null)}>取消</Button>
-                <Button variant="destructive" size="sm" disabled={busy} onClick={() => void confirmDelete()}>{busy ? '正在删除…' : '确认删除'}</Button>
-              </div>
-            </section>
-          </div>
+          <Modal labelledBy="delete-account-title" onClose={() => { if (!busy) setPendingDelete(null); }} className="max-w-md">
+            <h2 id="delete-account-title" className="font-heading text-base font-semibold">确认删除空账户「{pendingDelete.name}」？</h2>
+            <p className="text-sm text-muted-foreground">删除后账户从列表中移除。只有没有任何交易记录（含已撤销）的账户可以删除；此操作不可撤销。</p>
+            <div className="flex justify-end gap-2">
+              <Button variant="outline" size="sm" disabled={busy} onClick={() => setPendingDelete(null)}>取消</Button>
+              <Button variant="destructive" size="sm" disabled={busy} onClick={() => void confirmDelete()}>{busy ? '正在删除…' : '确认删除'}</Button>
+            </div>
+          </Modal>
         )}
       </CardPanel>
     </Card>

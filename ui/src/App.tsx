@@ -500,11 +500,12 @@ export default function App() {
                   variant={navPage === item.id ? 'secondary' : 'ghost'}
                   className="shrink-0"
                   onClick={() => navigate(item.id)}
+                  aria-current={navPage === item.id ? 'page' : undefined}
                 >
                   {item.label}
                 </Button>
               ))}
-              <Button size="xs" variant={page === 'settings' ? 'secondary' : 'ghost'} className="shrink-0" onClick={() => navigate('settings')}>设置</Button>
+              <Button size="xs" variant={page === 'settings' ? 'secondary' : 'ghost'} className="shrink-0" onClick={() => navigate('settings')} aria-current={page === 'settings' ? 'page' : undefined}>设置</Button>
             </nav>
             <div className="flex flex-1 flex-col gap-4 p-3 md:p-6">
               {!desktop && (

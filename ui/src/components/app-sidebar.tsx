@@ -135,7 +135,7 @@ export function AppSidebar({
         </div>
         <SidebarMenu>
           <SidebarMenuItem>
-            <SidebarMenuButton isActive={page === 'settings'} onClick={() => go('settings')} tooltip="设置">
+            <SidebarMenuButton isActive={page === 'settings'} onClick={() => go('settings')} tooltip="设置" aria-current={page === 'settings' ? 'page' : undefined}>
               <SettingsIcon />
               <span>设置</span>
             </SidebarMenuButton>

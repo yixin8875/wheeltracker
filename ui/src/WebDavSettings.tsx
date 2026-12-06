@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardDescription, CardHeader, CardPanel, CardTitle } from '@/components/ui/card';
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
 import { Input } from '@/components/ui/input';
+import { Modal } from '@/components/modal';
 import { api, desktop } from './lib';
 import type { RemoteBackup, RestoreStatus, WebDavConfig, WebDavDownload, WebDavServerInfo, WebDavSettings as WebDavSettingsData, WebDavUpload } from './types';
 
@@ -527,31 +528,27 @@ export function WebDavSettings({ onNotice, onError, onRestoreStatus }: {
         )}
 
         {confirm && (
-          <div className="modal-backdrop fixed inset-0 z-50 grid place-items-center bg-black/40 p-4 backdrop-blur-sm">
-            <section role="dialog" aria-modal="true" aria-labelledby="webdav-restore-title" className="modal w-full max-w-lg space-y-3 rounded-2xl border bg-card p-5 shadow-xl">
-              <h2 id="webdav-restore-title" className="font-heading text-base font-semibold">确认从云端恢复账本？</h2>
-              <p className="text-sm text-muted-foreground">将从 <strong className="text-foreground">{confirm.fileName}</strong> 恢复。系统会先为当前账本创建 pre-restore 安全快照，并归档当前数据库及其 WAL/SHM 文件。</p>
-              <p className="text-sm text-muted-foreground">恢复会在下次启动时生效。请完全退出应用并重新启动；暂存期间所有写入会被拒绝。</p>
-              <p className="text-xs leading-relaxed text-muted-foreground">这是整库替换，不是合并。若另一台设备在此快照之后写入，那些修改不会出现在恢复后的账本中。</p>
-              <div className="toolbar flex justify-end gap-2">
-                <Button variant="outline" size="sm" autoFocus disabled={busy} onClick={() => setConfirm(null)}>取消</Button>
-                <Button variant="destructive" size="sm" disabled={busy} onClick={() => void stageRemote()}>{working === 'stage' ? '正在安排…' : '确认安排恢复'}</Button>
-              </div>
-            </section>
-          </div>
+          <Modal labelledBy="webdav-restore-title" onClose={() => { if (!busy) setConfirm(null); }} className="max-w-lg">
+            <h2 id="webdav-restore-title" className="font-heading text-base font-semibold">确认从云端恢复账本？</h2>
+            <p className="text-sm text-muted-foreground">将从 <strong className="text-foreground">{confirm.fileName}</strong> 恢复。系统会先为当前账本创建 pre-restore 安全快照，并归档当前数据库及其 WAL/SHM 文件。</p>
+            <p className="text-sm text-muted-foreground">恢复会在下次启动时生效。请完全退出应用并重新启动；暂存期间所有写入会被拒绝。</p>
+            <p className="text-xs leading-relaxed text-muted-foreground">这是整库替换，不是合并。若另一台设备在此快照之后写入，那些修改不会出现在恢复后的账本中。</p>
+            <div className="toolbar flex justify-end gap-2">
+              <Button variant="outline" size="sm" disabled={busy} onClick={() => setConfirm(null)}>取消</Button>
+              <Button variant="destructive" size="sm" disabled={busy} onClick={() => void stageRemote()}>{working === 'stage' ? '正在安排…' : '确认安排恢复'}</Button>
+            </div>
+          </Modal>
         )}
 
         {deleteTarget && (
-          <div className="modal-backdrop fixed inset-0 z-50 grid place-items-center bg-black/40 p-4 backdrop-blur-sm">
-            <section role="dialog" aria-modal="true" aria-labelledby="webdav-delete-title" className="modal w-full max-w-md space-y-3 rounded-2xl border bg-card p-5 shadow-xl">
-              <h2 id="webdav-delete-title" className="font-heading text-base font-semibold">删除云端快照？</h2>
-              <p className="text-sm text-muted-foreground">将从 WebDAV 目录删除 <strong className="text-foreground">{deleteTarget.fileName}</strong>。此操作不会影响本机账本与本地备份。</p>
-              <div className="toolbar flex justify-end gap-2">
-                <Button variant="outline" size="sm" autoFocus disabled={busy} onClick={() => setDeleteTarget(null)}>取消</Button>
-                <Button variant="destructive" size="sm" disabled={busy} onClick={() => void removeRemote(deleteTarget)}>{working === 'delete' ? '删除中…' : '确认删除'}</Button>
-              </div>
-            </section>
-          </div>
+          <Modal labelledBy="webdav-delete-title" onClose={() => { if (!busy) setDeleteTarget(null); }} className="max-w-md">
+            <h2 id="webdav-delete-title" className="font-heading text-base font-semibold">删除云端快照？</h2>
+            <p className="text-sm text-muted-foreground">将从 WebDAV 目录删除 <strong className="text-foreground">{deleteTarget.fileName}</strong>。此操作不会影响本机账本与本地备份。</p>
+            <div className="toolbar flex justify-end gap-2">
+              <Button variant="outline" size="sm" disabled={busy} onClick={() => setDeleteTarget(null)}>取消</Button>
+              <Button variant="destructive" size="sm" disabled={busy} onClick={() => void removeRemote(deleteTarget)}>{working === 'delete' ? '删除中…' : '确认删除'}</Button>
+            </div>
+          </Modal>
         )}
       </CardPanel>
     </Card>

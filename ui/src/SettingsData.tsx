@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardDescription, CardHeader, CardPanel, CardTitle } from '@/components/ui/card';
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
 import { Input } from '@/components/ui/input';
+import { Modal } from '@/components/modal';
 import type { AccountingSettings, AppInfo, Backup, BackupValidation, Campaign, Entry, EventRow, Position, RestoreStatus } from './types';
 import { api, desktop, downloadBytes, downloadCsv } from './lib';
 import { exportWorkbook } from './export';
@@ -281,18 +282,16 @@ export function SettingsData({ accountId, info, events, campaigns, entries, posi
       <WebDavSettings onNotice={onNotice} onError={onError} onRestoreStatus={onRestoreStatus} />
 
       {confirm && (
-        <div className="modal-backdrop fixed inset-0 z-50 grid place-items-center bg-black/40 p-4 backdrop-blur-sm">
-          <section role="dialog" aria-modal="true" aria-labelledby="restore-title" className="modal w-full max-w-lg space-y-3 rounded-2xl border bg-card p-5 shadow-xl">
-            <h2 id="restore-title" className="font-heading text-base font-semibold">确认恢复账本？</h2>
-            <p className="text-sm text-muted-foreground">将从 <strong className="text-foreground">{confirm.fileName}</strong> 恢复。系统会先为当前账本创建 pre-restore-*.sqlite 安全快照，并归档当前数据库及其 WAL/SHM 文件。</p>
-            {confirm.encrypted && <p className="text-sm text-muted-foreground">此备份已加密：暂存时会用恢复密码解密出临时副本，替换完成后立即删除明文副本，原加密备份保留。</p>}
-            <p className="text-sm text-muted-foreground">恢复会在下次启动时生效。请完全退出应用并重新启动；暂存期间所有写入会被拒绝。</p>
-            <div className="flex justify-end gap-2">
-              <Button variant="outline" size="sm" autoFocus disabled={Boolean(working)} onClick={() => setConfirm(null)}>取消</Button>
-              <Button variant="destructive" size="sm" disabled={Boolean(working) || Boolean(confirm.encrypted && restorePassword.length < 8)} onClick={() => void stage()}>{working === 'restore' ? '正在安排…' : '确认安排恢复'}</Button>
-            </div>
-          </section>
-        </div>
+        <Modal labelledBy="restore-title" onClose={() => { if (!working) setConfirm(null); }} className="max-w-lg">
+          <h2 id="restore-title" className="font-heading text-base font-semibold">确认恢复账本？</h2>
+          <p className="text-sm text-muted-foreground">将从 <strong className="text-foreground">{confirm.fileName}</strong> 恢复。系统会先为当前账本创建 pre-restore-*.sqlite 安全快照，并归档当前数据库及其 WAL/SHM 文件。</p>
+          {confirm.encrypted && <p className="text-sm text-muted-foreground">此备份已加密：暂存时会用恢复密码解密出临时副本，替换完成后立即删除明文副本，原加密备份保留。</p>}
+          <p className="text-sm text-muted-foreground">恢复会在下次启动时生效。请完全退出应用并重新启动；暂存期间所有写入会被拒绝。</p>
+          <div className="flex justify-end gap-2">
+            <Button variant="outline" size="sm" disabled={Boolean(working)} onClick={() => setConfirm(null)}>取消</Button>
+            <Button variant="destructive" size="sm" disabled={Boolean(working) || Boolean(confirm.encrypted && restorePassword.length < 8)} onClick={() => void stage()}>{working === 'restore' ? '正在安排…' : '确认安排恢复'}</Button>
+          </div>
+        </Modal>
       )}
     </div>
   );

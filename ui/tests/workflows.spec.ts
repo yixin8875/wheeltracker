@@ -1502,6 +1502,31 @@ test('account cash panel explains coverage and reconciles against broker cash', 
   expect(req).toMatchObject({ kind: 'cash_deposit', symbol: '', amount: 1500 });
 });
 
+test('desktop dialogs trap focus, close on Escape, and return focus', async ({ page }) => {
+  await setup(page);
+  const trigger = page.locator('.cash-panel').getByRole('button', { name: '与券商对账' });
+  await trigger.click();
+  const dialog = page.getByRole('dialog');
+  const balance = dialog.getByLabel('券商显示的现金余额（USD）');
+
+  await expect(dialog.getByRole('heading', { name: '与券商对账' })).toBeVisible();
+  await expect(balance).toBeFocused();
+  expect(await page.evaluate(() => document.body.style.overflow)).toBe('hidden');
+
+  await page.keyboard.press('Tab');
+  const close = dialog.getByRole('button', { name: '关闭' });
+  await expect(close).toBeFocused();
+  const focusRing = await close.evaluate(element => getComputedStyle(element).boxShadow);
+  expect(focusRing).not.toBe('none');
+  await page.keyboard.press('Shift+Tab');
+  await expect(balance).toBeFocused();
+
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(trigger).toBeFocused();
+  expect(await page.evaluate(() => document.body.style.overflow)).toBe('');
+});
+
 test('interest and account-level fee enter without a symbol', async ({ page }) => {
   await setup(page);
   await page.locator('header').getByRole('button', { name: '记一笔', exact: true }).click();

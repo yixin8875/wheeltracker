@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Textarea } from '@/components/ui/textarea';
 import { NativeSelect } from '@/components/native-select';
+import { Modal } from '@/components/modal';
 import { cn } from '@/lib/utils';
 import { decodeCsvFile } from './csv';
 import { api, desktop, labels } from './lib';
@@ -754,18 +755,16 @@ export function ImportWizard({ accountId, onCommitted, onOpenVisionSettings }: {
       )}
 
       {pendingBatch && (
-        <div className="modal-backdrop fixed inset-0 z-50 grid place-items-center bg-black/40 p-4 backdrop-blur-sm">
-          <section role="dialog" aria-modal="true" aria-labelledby="batch-undo-title" className="modal w-full max-w-md space-y-3 rounded-2xl border bg-card p-5 shadow-xl">
-            <h2 id="batch-undo-title" className="font-heading text-base font-semibold">确认整批撤销？</h2>
-            <p className="text-sm text-muted-foreground">将撤销批次 <strong className="text-foreground">{pendingBatch.id.slice(-12)}</strong> 中仍有效的 {pendingBatch.remaining} 笔交易，并重算持仓与成本。如果后续交易依赖其中记录，系统会拒绝并保持原账本不变。原始记录仍保留在数据库中。</p>
-            <div className="toolbar flex justify-end gap-2">
-              <Button variant="outline" size="sm" autoFocus disabled={batchBusy} onClick={() => setPendingBatch(null)}>取消</Button>
-              <Button variant="destructive" size="sm" disabled={batchBusy} onClick={() => void undoBatch()}>
-                {batchBusy ? '正在撤销…' : '确认整批撤销'}
-              </Button>
-            </div>
-          </section>
-        </div>
+        <Modal labelledBy="batch-undo-title" onClose={() => { if (!batchBusy) setPendingBatch(null); }} className="max-w-md">
+          <h2 id="batch-undo-title" className="font-heading text-base font-semibold">确认整批撤销？</h2>
+          <p className="text-sm text-muted-foreground">将撤销批次 <strong className="text-foreground">{pendingBatch.id.slice(-12)}</strong> 中仍有效的 {pendingBatch.remaining} 笔交易，并重算持仓与成本。如果后续交易依赖其中记录，系统会拒绝并保持原账本不变。原始记录仍保留在数据库中。</p>
+          <div className="toolbar flex justify-end gap-2">
+            <Button variant="outline" size="sm" disabled={batchBusy} onClick={() => setPendingBatch(null)}>取消</Button>
+            <Button variant="destructive" size="sm" disabled={batchBusy} onClick={() => void undoBatch()}>
+              {batchBusy ? '正在撤销…' : '确认整批撤销'}
+            </Button>
+          </div>
+        </Modal>
       )}
 
       {step === 'map' && preview && mapping && (
