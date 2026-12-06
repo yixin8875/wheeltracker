@@ -73,7 +73,7 @@ export function AppSidebar({
       </SidebarHeader>
       <SidebarSeparator />
       <SidebarContent>
-        <nav aria-label="主导航" className="flex flex-col gap-2 py-1">
+        <nav aria-label="主导航" className="flex flex-col gap-3 py-1.5">
           {navigation.map(group => (
             <SidebarGroup key={group.id}>
               <SidebarGroupLabel>{group.title}</SidebarGroupLabel>

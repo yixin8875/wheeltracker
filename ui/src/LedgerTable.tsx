@@ -138,7 +138,7 @@ export function LedgerTable({ entries, openCampaign }: { entries: Entry[]; openC
           {showAll ? '收起隐藏列' : '显示全部列'}
         </Button>
       </div>
-      <div className="overflow-hidden rounded-xl border bg-card">
+      <div className="overflow-hidden rounded-lg border bg-card">
         <Table>
           <TableHeader>
             <TableRow>
@@ -159,7 +159,7 @@ export function LedgerTable({ entries, openCampaign }: { entries: Entry[]; openC
           <TableBody>
             {sorted.map(entry => (
               <TableRow key={entry.id}>
-                <TableCell className="sticky left-0 z-10 border-r bg-card">
+                <TableCell className="sticky left-0 z-10 border-r bg-inherit">
                   <Button variant="link" size="sm" className="h-auto p-0 font-medium" onClick={() => openCampaign(entry.campaignId)}>{entry.contract}</Button>
                 </TableCell>
                 <TableCell>{entry.openedAt}</TableCell>

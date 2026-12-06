@@ -112,9 +112,9 @@ function SummaryStrip({ data }: { data: Dashboard | null }) {
     },
   ];
   return (
-    <div role="group" aria-label="账户摘要" className="grid gap-4 rounded-lg border bg-card px-4 py-3 sm:grid-cols-2 xl:grid-cols-4">
+    <div role="group" aria-label="账户摘要" className="grid gap-px overflow-hidden rounded-lg border bg-border sm:grid-cols-2 xl:grid-cols-4">
       {items.map((item, index) => (
-        <div key={index} className={cn('min-w-0', index > 0 && 'xl:border-l xl:border-border xl:pl-4')}>
+        <div key={index} className="min-w-0 bg-card px-4 py-3">
           <p className="text-xs text-muted-foreground">{item.label}</p>
           <p className={cn('num mt-0.5 text-lg font-semibold tracking-tight', index === 0 && 'text-banked')}>{item.value}</p>
           <p className="text-xs text-muted-foreground">{item.hint}</p>
@@ -819,7 +819,7 @@ export default function App() {
                 <>
                   <section className="space-y-2">
                     <h2 className="font-heading text-base font-semibold">股票持仓</h2>
-                    <div className="overflow-hidden rounded-xl border bg-card">
+                    <div className="overflow-hidden rounded-lg border bg-card">
                       <Table>
                         <TableHeader>
                           <TableRow>
@@ -881,7 +881,7 @@ export default function App() {
                         <AlertDescription>期权行情更新失败：{optionQuotes.errors.join('；')}</AlertDescription>
                       </Alert>
                     )}
-                    <div className="overflow-hidden rounded-xl border bg-card">
+                    <div className="overflow-hidden rounded-lg border bg-card">
                       <Table>
                         <TableHeader>
                           <TableRow>
@@ -960,7 +960,7 @@ export default function App() {
                       <LedgerTable entries={detail.entries} openCampaign={openCampaign} />
                       <section className="space-y-2">
                         <h2 className="font-heading text-base font-semibold">股票批次</h2>
-                        <div className="overflow-hidden rounded-xl border bg-card">
+                        <div className="overflow-hidden rounded-lg border bg-card">
                           <Table>
                             <TableHeader>
                               <TableRow>

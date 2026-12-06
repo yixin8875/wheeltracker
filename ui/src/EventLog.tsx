@@ -88,7 +88,7 @@ export function EventLog({ events, onUndo, onEdit }: { events: EventRow[]; onUnd
         </label>
       </div>
 
-      <div className="overflow-hidden rounded-xl border bg-card">
+      <div className="overflow-hidden rounded-lg border bg-card">
         <Table>
           <TableHeader>
             <TableRow>

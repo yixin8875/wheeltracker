@@ -327,7 +327,7 @@ export function WatchlistScan({ accountId, onEntry }: {
               </EmptyHeader>
             </Empty>
           ) : busy && !scan ? null : candidates.length ? (
-            <div className="overflow-hidden rounded-xl border bg-card">
+            <div className="overflow-hidden rounded-lg border bg-card">
               <Table>
                 <TableHeader>
                   <TableRow>
