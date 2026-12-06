@@ -35,7 +35,7 @@ export function AccountCashPanel({ summary, onEntry, onReconcile }: {
           <Button variant="outline" size="sm" onClick={() => onEntry('cash_withdrawal')}>记录出金</Button>
           <Button variant="ghost" size="sm" onClick={onReconcile}><ScaleIcon />与券商对账</Button>
         </div>
-        <div className="summary-strip cash-summary grid gap-4 rounded-xl border bg-muted/40 p-4 sm:grid-cols-3">
+        <div className="summary-strip cash-summary grid gap-4 border-t pt-4 sm:grid-cols-3">
           <div className="grid gap-0.5">
             <span className="text-xs text-muted-foreground">{tracked ? '账户现金' : '交易现金流净额'}</span>
             <strong className={`num text-2xl font-semibold tracking-tight ${cash < 0 ? 'negative text-destructive-foreground' : ''}`}>{money(cash)}</strong>

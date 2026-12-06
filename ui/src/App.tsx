@@ -111,7 +111,7 @@ function SummaryStrip({ data }: { data: Dashboard | null }) {
     },
   ];
   return (
-    <div role="group" aria-label="账户摘要" className="grid gap-3 rounded-xl border bg-card px-4 py-3 sm:grid-cols-2 xl:grid-cols-4">
+    <div role="group" aria-label="账户摘要" className="grid gap-4 rounded-lg border bg-card px-4 py-3 sm:grid-cols-2 xl:grid-cols-4">
       {items.map((item, index) => (
         <div key={index} className={cn('min-w-0', index > 0 && 'xl:border-l xl:border-border xl:pl-4')}>
           <p className="text-xs text-muted-foreground">{item.label}</p>
@@ -506,7 +506,7 @@ export default function App() {
               ))}
               <Button size="xs" variant={page === 'settings' ? 'secondary' : 'ghost'} className="shrink-0" onClick={() => navigate('settings')}>设置</Button>
             </nav>
-            <div className="flex flex-1 flex-col gap-6 p-3 md:p-6">
+            <div className="flex flex-1 flex-col gap-4 p-3 md:p-6">
               {!desktop && (
                 <Alert>
                   <AlertDescription>浏览器仅预览界面。请启动桌面应用使用本地 SQLite 账本。</AlertDescription>
@@ -609,7 +609,7 @@ export default function App() {
                       </AlertDescription>
                     </Alert>
                   )}
-                  <section className="space-y-3">
+                  <section className="space-y-4">
                     <div className="flex flex-wrap items-center justify-between gap-3">
                       <h2 className="font-heading text-base font-semibold">
                         我的战役 <span className="count text-sm font-normal text-muted-foreground">{campaigns.length}</span>
@@ -631,13 +631,13 @@ export default function App() {
                         </label>
                       </div>
                     </div>
-                    <div className="grid gap-3">
+                    <div className="grid gap-4">
                       {campaigns.map(campaign => (
                         <CampaignCard key={campaign.id} campaign={campaign} quote={latestPrice(prices, campaign.symbol)} note={notes[campaign.id]?.note} onOpen={() => openCampaign(campaign.id)} />
                       ))}
                     </div>
                     {!campaigns.length && (
-                      <Empty className="rounded-2xl border border-dashed">
+                      <Empty className="rounded-lg border border-dashed">
                         <EmptyHeader>
                           <EmptyMedia variant="icon"><Layers /></EmptyMedia>
                           <EmptyTitle>{data?.campaigns.length ? '没有符合条件的战役' : '从第一笔交易开始'}</EmptyTitle>
@@ -1160,7 +1160,7 @@ function CostRuler({ campaign: c }: { campaign: Campaign }) {
 
 function CampaignCard({ campaign: c, quote, note, onOpen, variant = 'row' }: { campaign: Campaign; quote?: Price; note?: string; onOpen?: () => void; variant?: 'row' | 'panel' }) {
   return (
-    <article className={`campaign-card rounded-2xl border bg-card p-4 shadow-xs/5 transition-colors${variant === 'panel' ? ' panel-card' : ''}`}>
+    <article className={`campaign-card rounded-lg border bg-card p-4 shadow-xs/5 transition-colors${variant === 'panel' ? ' panel-card' : ''}`}>
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <div className="symbol-title flex flex-wrap items-center gap-2">
