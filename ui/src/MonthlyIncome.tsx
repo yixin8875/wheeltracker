@@ -11,14 +11,11 @@ import { NativeSelect } from '@/components/native-select';
 import { downloadCsv, money } from './lib';
 import { GlossaryTerm } from './glossary';
 import type { AccountReport, MonthlyIncome } from './types';
+import { chartPalette } from './chart-theme';
+import { useIsDark } from './theme';
 
 echarts.use([BarChart, LineChart, GridComponent, TooltipComponent, LegendComponent, CanvasRenderer]);
 
-const INK = '#18181b';
-const INK_2 = '#52525b';
-const INK_3 = '#71717a';
-const LINE = 'rgba(24, 24, 27, .18)';
-const GRID = 'rgba(24, 24, 27, .07)';
 const FONT = 'Inter, "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", sans-serif';
 
 export function MonthlyIncomeReport({ report, accounts, scope = 'account' }: {
@@ -27,6 +24,8 @@ export function MonthlyIncomeReport({ report, accounts, scope = 'account' }: {
   scope?: 'account' | 'all';
 }) {
   const element = useRef<HTMLDivElement>(null);
+  const dark = useIsDark();
+  const palette = useMemo(() => chartPalette(dark), [dark]);
   const months = report?.months ?? [];
   const years = useMemo(() => [...new Set(months.map(month => month.month.slice(0, 4)))].sort().reverse(), [months]);
   const [year, setYear] = useState('all');
@@ -77,16 +76,16 @@ export function MonthlyIncomeReport({ report, accounts, scope = 'account' }: {
     const chart = echarts.init(element.current);
     chart.setOption({
       backgroundColor: 'transparent',
-      textStyle: { color: INK_2, fontFamily: FONT, fontSize: 12 },
+      textStyle: { color: palette.ink2, fontFamily: FONT, fontSize: 12 },
       grid: { left: 16, right: 16, top: 44, bottom: 16, containLabel: true },
-      legend: { top: 4, itemWidth: 14, itemHeight: 8, itemGap: 20, textStyle: { color: INK_2, fontSize: 12 } },
+      legend: { top: 4, itemWidth: 14, itemHeight: 8, itemGap: 20, textStyle: { color: palette.ink2, fontSize: 12 } },
       tooltip: {
         trigger: 'axis',
-        backgroundColor: '#ffffff',
-        borderColor: LINE,
+        backgroundColor: palette.tooltipBg,
+        borderColor: palette.tooltipBorder,
         borderWidth: 1,
-        textStyle: { color: INK, fontSize: 12 },
-        extraCssText: 'box-shadow: 0 8px 24px rgba(24,24,27,.10); border-radius: 8px;',
+        textStyle: { color: palette.ink, fontSize: 12 },
+        extraCssText: palette.tooltipShadow,
         formatter: (parameter: unknown) => {
           const items = parameter as { axisValue?: string; seriesName: string; value: number }[];
           if (!items.length) return '';
@@ -96,22 +95,22 @@ export function MonthlyIncomeReport({ report, accounts, scope = 'account' }: {
       xAxis: {
         type: 'category',
         data: chartRows.map(row => row.month),
-        axisLine: { lineStyle: { color: LINE } },
-        axisLabel: { color: INK_3, fontSize: 11, formatter: (value: string) => value.slice(2) },
+        axisLine: { lineStyle: { color: palette.line } },
+        axisLabel: { color: palette.ink3, fontSize: 11, formatter: (value: string) => value.slice(2) },
         axisTick: { show: false },
       },
       yAxis: [
-        { type: 'value', axisLine: { show: false }, axisTick: { show: false }, axisLabel: { color: INK_3, fontSize: 11, formatter: (value: number) => `$${value.toLocaleString()}` }, splitLine: { lineStyle: { color: GRID } } },
+        { type: 'value', axisLine: { show: false }, axisTick: { show: false }, axisLabel: { color: palette.ink3, fontSize: 11, formatter: (value: number) => `$${value.toLocaleString()}` }, splitLine: { lineStyle: { color: palette.grid } } },
         { type: 'value', show: false },
       ],
       series: [
-        { name: '月度合计', type: 'bar', barMaxWidth: 28, itemStyle: { color: '#e4e4e7', borderRadius: [3, 3, 0, 0] }, emphasis: { itemStyle: { color: '#d4d4d8' } }, data: chartRows.map(row => Number(row.total.toFixed(2))) },
-        { name: '区间累计', type: 'line', yAxisIndex: 1, symbol: 'circle', symbolSize: 5, showSymbol: false, lineStyle: { color: INK, width: 2 }, itemStyle: { color: INK, borderColor: '#ffffff', borderWidth: 2 }, data: chartRows.map(row => Number(row.cumulative.toFixed(2))) },
+        { name: '月度合计', type: 'bar', barMaxWidth: 28, itemStyle: { color: palette.bar, borderRadius: [3, 3, 0, 0] }, emphasis: { itemStyle: { color: palette.barEmphasis } }, data: chartRows.map(row => Number(row.total.toFixed(2))) },
+        { name: '区间累计', type: 'line', yAxisIndex: 1, symbol: 'circle', symbolSize: 5, showSymbol: false, lineStyle: { color: palette.ink, width: 2 }, itemStyle: { color: palette.ink, borderColor: palette.dotBorder, borderWidth: 2 }, data: chartRows.map(row => Number(row.cumulative.toFixed(2))) },
       ],
     });
     const observer = new ResizeObserver(() => chart.resize()); observer.observe(element.current);
     return () => { observer.disconnect(); chart.dispose(); };
-  }, [chartRows]);
+  }, [chartRows, palette]);
 
   function exportRows() {
     downloadCsv(`wheel-income-${year === 'all' ? 'all' : year}.csv`, [
@@ -137,7 +136,7 @@ export function MonthlyIncomeReport({ report, accounts, scope = 'account' }: {
         <div className="flex flex-wrap items-center justify-end gap-2">
           <label className="flex items-center gap-2 text-xs text-muted-foreground">
             年份
-            <NativeSelect aria-label="选择年份" className="w-32" value={year} onChange={event => setYear(event.target.value)}>
+            <NativeSelect aria-label="选择年份" className="w-32 shrink-0" value={year} onChange={event => setYear(event.target.value)}>
               <option value="all">全部年份</option>
               {years.map(item => <option key={item} value={item}>{item}</option>)}
             </NativeSelect>

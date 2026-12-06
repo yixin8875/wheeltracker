@@ -3,22 +3,18 @@ import * as echarts from 'echarts/core';
 import { ScatterChart } from 'echarts/charts';
 import { GridComponent, LegendComponent, TooltipComponent } from 'echarts/components';
 import { CanvasRenderer } from 'echarts/renderers';
-import { ScatterChartIcon } from 'lucide-react';
+import { ScatterChartIcon, TriangleAlert } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardDescription, CardHeader, CardPanel, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import type { Campaign, Entry } from './types';
 import { money, percent } from './lib';
+import { chartPalette } from './chart-theme';
+import { useIsDark } from './theme';
 
 echarts.use([ScatterChart, GridComponent, TooltipComponent, LegendComponent, CanvasRenderer]);
 
-const COLORS = ['#18181b', '#52525b', '#71717a', '#a16207', '#0f766e', '#6d28d9', '#b45309', '#9f1239'];
-const INK = '#18181b';
-const INK_2 = '#52525b';
-const INK_3 = '#71717a';
-const LINE = 'rgba(24, 24, 27, .18)';
-const GRID = 'rgba(24, 24, 27, .07)';
 const FONT = 'Inter, "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", sans-serif';
 
 function utc(value: string) {
@@ -71,15 +67,17 @@ function escapeHtml(value: string) {
 export function CampaignCompare({ campaigns, entries, asOf }: { campaigns: Campaign[]; entries: Entry[]; asOf: string }) {
   const element = useRef<HTMLDivElement>(null);
   const [table, setTable] = useState(false);
+  const dark = useIsDark();
+  const palette = useMemo(() => chartPalette(dark), [dark]);
   const comparisons = useMemo(() => campaigns.map(campaign => comparisonFor(campaign, entries, asOf)), [campaigns, entries, asOf]);
   const symbols = useMemo(() => [...new Set(campaigns.map(campaign => campaign.symbol))].sort(), [campaigns]);
-  const colors = useMemo(() => new Map(symbols.map((symbol, index) => [symbol, COLORS[index % COLORS.length]])), [symbols]);
+  const colors = useMemo(() => new Map(symbols.map((symbol, index) => [symbol, palette.series[index % palette.series.length]])), [symbols, palette]);
 
   useEffect(() => {
     if (!element.current || table || !comparisons.length) return;
     const chart = echarts.init(element.current);
     const series = symbols.map(symbol => {
-      const color = colors.get(symbol) ?? COLORS[0];
+      const color = colors.get(symbol) ?? palette.series[0];
       return {
         name: symbol,
         type: 'scatter',
@@ -90,7 +88,7 @@ export function CampaignCompare({ campaigns, entries, asOf }: { campaigns: Campa
             name: item.campaign.id,
             value: [item.days, Number(((item.returnPct ?? 0) * 100).toFixed(2))],
             itemStyle: {
-              color: item.campaign.status === 'active' ? '#ffffff' : color,
+              color: item.campaign.status === 'active' ? palette.activeDot : color,
               borderColor: color,
               borderWidth: 2,
             },
@@ -100,16 +98,16 @@ export function CampaignCompare({ campaigns, entries, asOf }: { campaigns: Campa
     });
     chart.setOption({
       backgroundColor: 'transparent',
-      textStyle: { color: INK_2, fontFamily: FONT, fontSize: 12 },
+      textStyle: { color: palette.ink2, fontFamily: FONT, fontSize: 12 },
       grid: { left: 16, right: 24, top: 48, bottom: 16, containLabel: true },
-      legend: { top: 4, itemWidth: 10, itemHeight: 10, itemGap: 16, textStyle: { color: INK_2, fontSize: 12 } },
+      legend: { top: 4, itemWidth: 10, itemHeight: 10, itemGap: 16, textStyle: { color: palette.ink2, fontSize: 12 } },
       tooltip: {
         trigger: 'item',
-        backgroundColor: '#ffffff',
-        borderColor: LINE,
+        backgroundColor: palette.tooltipBg,
+        borderColor: palette.tooltipBorder,
         borderWidth: 1,
-        textStyle: { color: INK, fontSize: 12 },
-        extraCssText: 'box-shadow: 0 8px 24px rgba(24,24,27,.10); border-radius: 8px;',
+        textStyle: { color: palette.ink, fontSize: 12 },
+        extraCssText: palette.tooltipShadow,
         formatter: (parameter: unknown) => {
           const item = parameter as { data?: { comparison?: Comparison } };
           const comparison = item.data?.comparison;
@@ -121,25 +119,25 @@ export function CampaignCompare({ campaigns, entries, asOf }: { campaigns: Campa
             `峰值投入：${money(comparison.capital)}`,
             `收益率：${percent(comparison.returnPct)}`,
             `周期：${comparison.campaign.cycles} 次了结`,
-            comparison.campaign.status === 'active' ? '<span style="color:#a16207">进行中收益不含未平仓权利金与浮盈亏</span>' : '',
+            comparison.campaign.status === 'active' ? `<span style="color:${palette.activeNote}">进行中收益不含未平仓权利金与浮盈亏</span>` : '',
           ].filter(Boolean).join('<br/>');
         },
       },
       xAxis: {
         type: 'value', name: '持续天数', nameLocation: 'middle', nameGap: 26, minInterval: 1,
-        nameTextStyle: { color: INK_3, fontSize: 11 }, axisLine: { lineStyle: { color: LINE } }, axisTick: { show: false },
-        axisLabel: { color: INK_3, fontSize: 11 }, splitLine: { lineStyle: { color: GRID } },
+        nameTextStyle: { color: palette.ink3, fontSize: 11 }, axisLine: { lineStyle: { color: palette.line } }, axisTick: { show: false },
+        axisLabel: { color: palette.ink3, fontSize: 11 }, splitLine: { lineStyle: { color: palette.grid } },
       },
       yAxis: {
         type: 'value', name: '已实现收益率 %',
-        nameTextStyle: { color: INK_3, fontSize: 11 }, axisLine: { show: false }, axisTick: { show: false },
-        axisLabel: { color: INK_3, fontSize: 11, formatter: '{value}%' }, splitLine: { lineStyle: { color: GRID } },
+        nameTextStyle: { color: palette.ink3, fontSize: 11 }, axisLine: { show: false }, axisTick: { show: false },
+        axisLabel: { color: palette.ink3, fontSize: 11, formatter: '{value}%' }, splitLine: { lineStyle: { color: palette.grid } },
       },
       series,
     });
     const observer = new ResizeObserver(() => chart.resize()); observer.observe(element.current);
     return () => { observer.disconnect(); chart.dispose(); };
-  }, [comparisons, symbols, colors, table]);
+  }, [comparisons, symbols, colors, table, palette]);
 
   return (
     <Card>
@@ -176,7 +174,14 @@ export function CampaignCompare({ campaigns, entries, asOf }: { campaigns: Campa
                     <TableCell className="font-medium">{item.campaign.symbol}</TableCell>
                     <TableCell className="num text-xs">{item.campaign.startedAt} → {item.campaign.endedAt ?? '进行中'}</TableCell>
                     <TableCell className="num text-right">{item.days}</TableCell>
-                    <TableCell><Badge variant={item.campaign.status === 'active' ? 'warning' : 'secondary'} size="sm">{item.campaign.status === 'active' ? '进行中' : '已结束'}</Badge></TableCell>
+                    <TableCell>
+                      <div className="flex flex-wrap items-center gap-1">
+                        <Badge variant="secondary" size="sm">{item.campaign.status === 'active' ? '进行中' : '已结束'}</Badge>
+                        {item.campaign.status === 'active' && item.campaign.safetyMargin != null && item.campaign.safetyMargin < 0 && (
+                          <Badge variant="warning" size="sm"><TriangleAlert className="size-3" />已跌破成本</Badge>
+                        )}
+                      </div>
+                    </TableCell>
                     <TableCell className={`num text-right ${item.realized < 0 ? 'negative text-destructive-foreground' : 'positive text-success-foreground'}`}>{money(item.realized)}</TableCell>
                     <TableCell className="num text-right">{item.capital > 0 ? money(item.capital) : '—'}</TableCell>
                     <TableCell className="num text-right">{percent(item.returnPct)}</TableCell>

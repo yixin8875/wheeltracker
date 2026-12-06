@@ -1,10 +1,12 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { RefreshCwIcon, XIcon } from 'lucide-react'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Card, CardDescription, CardHeader, CardPanel, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
+import { ConfirmDiscard } from './ConfirmDiscard'
+import { useSheetFocus } from '@/lib/use-sheet-focus'
 import {
   restoreStatus,
   webdavBackup,
@@ -128,10 +130,23 @@ export default function WebDavSheet({ onClose, onChanged }: Props) {
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  const [dirty, setDirty] = useState(false)
+  const [confirmExit, setConfirmExit] = useState(false)
+  const sheetRef = useRef<HTMLElement>(null)
+  const requestClose = () => {
+    if (confirmExit) {
+      setConfirmExit(false)
+      return
+    }
+    if (dirty) setConfirmExit(true)
+    else onClose()
+  }
+  useSheetFocus(sheetRef, requestClose)
 
   const applySettings = useCallback((fresh: WebDavSettings) => {
     setSettings(fresh)
     setConfig(toConfig(fresh))
+    setDirty(false)
   }, [])
 
   useEffect(() => {
@@ -152,15 +167,8 @@ export default function WebDavSheet({ onClose, onChanged }: Props) {
     }
   }, [applySettings])
 
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [onClose])
-
   const update = (patch: Partial<WebDavConfig>) => {
+    setDirty(true)
     setConfig((current) => (current ? { ...current, ...patch } : current))
   }
 
@@ -261,27 +269,33 @@ export default function WebDavSheet({ onClose, onChanged }: Props) {
   return (
     <div
       className="fixed inset-0 z-40 flex animate-in items-end justify-center bg-black/40 backdrop-blur-sm duration-150 fade-in-0"
-      onClick={onClose}
+      onClick={requestClose}
       role="presentation"
     >
       <section
-        className="max-h-[92dvh] w-full max-w-[30rem] animate-in overflow-y-auto rounded-t-2xl border bg-background p-4 pb-[calc(1.5rem+env(safe-area-inset-bottom))] shadow-xl duration-300 fade-in-0 slide-in-from-bottom-6"
+        ref={sheetRef}
+        tabIndex={-1}
+        className="max-h-[92dvh] w-full max-w-[30rem] animate-in overflow-y-auto overscroll-contain rounded-t-2xl border bg-background p-4 pb-[calc(1.5rem+env(safe-area-inset-bottom))] shadow-xl outline-none duration-300 fade-in-0 slide-in-from-bottom-6"
         role="dialog"
         aria-modal="true"
         aria-label="备份与同步"
         onClick={(event) => event.stopPropagation()}
       >
-        <span
-          aria-hidden="true"
-          className="mx-auto mb-1 block h-1 w-9 rounded-full bg-border"
-        />
         <header className="sticky top-0 z-10 -mx-4 flex items-center justify-between gap-3 border-b bg-background px-4 py-2.5">
           <h2 className="font-heading text-base font-semibold">备份与同步</h2>
-          <Button variant="ghost" size="icon-sm" onClick={onClose} aria-label="关闭">
+          <Button variant="ghost" size="icon-sm" onClick={requestClose} aria-label="关闭">
             <XIcon />
           </Button>
         </header>
 
+        {confirmExit ? (
+          <ConfirmDiscard
+            title="放弃这些更改？"
+            description="尚未保存的 WebDAV 设置和密码不会保留。"
+            onKeep={() => setConfirmExit(false)}
+            onDiscard={onClose}
+          />
+        ) : (
         <div className="mt-4 flex flex-col gap-4">
           {error && (
             <Alert variant="error" role="alert">
@@ -342,7 +356,10 @@ export default function WebDavSheet({ onClose, onChanged }: Props) {
                     className={FIELD_INPUT}
                     type="password"
                     value={serverPassword}
-                    onChange={(event) => setServerPassword(event.target.value)}
+                    onChange={(event) => {
+                      setServerPassword(event.target.value)
+                      setDirty(true)
+                    }}
                     placeholder={settings?.hasPassword ? settings.passwordHint : '加密保存在本机'}
                     autoCapitalize="none"
                     autoCorrect="off"
@@ -429,7 +446,10 @@ export default function WebDavSheet({ onClose, onChanged }: Props) {
                         className={FIELD_INPUT}
                         type="password"
                         value={backupPassword}
-                        onChange={(event) => setBackupPassword(event.target.value)}
+                        onChange={(event) => {
+                          setBackupPassword(event.target.value)
+                          setDirty(true)
+                        }}
                         placeholder="至少 8 位，不保存"
                         autoCapitalize="none"
                         autoCorrect="off"
@@ -521,6 +541,7 @@ export default function WebDavSheet({ onClose, onChanged }: Props) {
             </>
           )}
         </div>
+        )}
       </section>
     </div>
   )

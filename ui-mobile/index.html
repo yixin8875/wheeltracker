@@ -6,6 +6,21 @@
       name="viewport"
       content="width=device-width, initial-scale=1, viewport-fit=cover"
     />
+    <meta name="theme-color" content="#ffffff" />
+    <script>
+      (function () {
+        try {
+          var saved = localStorage.getItem('wheel-theme');
+          var dark =
+            saved === 'dark' ||
+            ((!saved || saved === 'auto') &&
+              window.matchMedia('(prefers-color-scheme: dark)').matches);
+          document.documentElement.classList.toggle('dark', dark);
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) meta.setAttribute('content', dark ? '#171717' : '#ffffff');
+        } catch (e) {}
+      })();
+    </script>
     <title>Wheel Tracker Mobile</title>
   </head>
   <body>

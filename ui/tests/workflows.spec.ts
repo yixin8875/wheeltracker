@@ -1087,18 +1087,18 @@ test('all-accounts reports list each account beside merged totals in monthly and
   await expect(page.locator('.account-income-breakdown')).toHaveCount(0);
 });
 
-test('sidebar groups related pages into tabs and keeps seven top-level entries', async ({ page }) => {
+test('sidebar groups related pages into tabs and keeps eight top-level entries', async ({ page }) => {
   await setup(page);
   const nav = page.locator('nav');
-  await expect(nav.getByRole('button')).toHaveCount(7);
-  for (const label of ['仪表盘', '当前持仓', '扫描', '收租台账', '报告', '到期处理', '总览']) {
+  await expect(nav.getByRole('button')).toHaveCount(8);
+  for (const label of ['仪表盘', '当前持仓', '降本扫描', '新开仓扫描', '收租台账', '报告', '到期处理', '总览']) {
     await expect(nav.getByRole('button', { name: label, exact: true })).toBeVisible();
   }
-  for (const label of ['审计日志', '导入', '行情', '到期日历', '账户总览', '跨账户持仓', '降本扫描', '新开仓扫描']) {
+  for (const label of ['审计日志', '导入', '行情', '到期日历', '账户总览', '跨账户持仓']) {
     await expect(nav.getByRole('button', { name: label, exact: true })).toHaveCount(0);
   }
 
-  await nav.getByRole('button', { name: '扫描', exact: true }).click();
+  await nav.getByRole('button', { name: '降本扫描', exact: true }).click();
   const scanTabs = page.getByRole('group', { name: '扫描类型' });
   await expect(scanTabs.getByRole('button', { name: '降本扫描', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await scanTabs.getByRole('button', { name: '新开仓扫描', exact: true }).click();
@@ -1115,6 +1115,19 @@ test('sidebar groups related pages into tabs and keeps seven top-level entries',
   await expect(page.getByRole('button', { name: '行情', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: '导入', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: '全局搜索', exact: true })).toBeVisible();
+});
+
+test('ledger reveals columns hidden at narrow widths', async ({ page }) => {
+  await setup(page);
+  await page.setViewportSize({ width: 1024, height: 800 });
+  await page.getByRole('button', { name: '收租台账', exact: true }).click();
+  const multiplier = page.getByRole('columnheader', { name: '每手股数', exact: true });
+  await expect(multiplier).toBeHidden();
+  const reveal = page.getByRole('button', { name: '显示全部列', exact: true });
+  await expect(reveal).toBeVisible();
+  await reveal.click();
+  await expect(multiplier).toBeVisible();
+  await expect(page.getByRole('button', { name: '收起隐藏列', exact: true })).toHaveAttribute('aria-pressed', 'true');
 });
 
 test('campaign list sorts by urgency, pnl and expiry', async ({ page }) => {
@@ -1489,6 +1502,31 @@ test('account cash panel explains coverage and reconciles against broker cash', 
   expect(req).toMatchObject({ kind: 'cash_deposit', symbol: '', amount: 1500 });
 });
 
+test('desktop dialogs trap focus, close on Escape, and return focus', async ({ page }) => {
+  await setup(page);
+  const trigger = page.locator('.cash-panel').getByRole('button', { name: '与券商对账' });
+  await trigger.click();
+  const dialog = page.getByRole('dialog');
+  const balance = dialog.getByLabel('券商显示的现金余额（USD）');
+
+  await expect(dialog.getByRole('heading', { name: '与券商对账' })).toBeVisible();
+  await expect(balance).toBeFocused();
+  expect(await page.evaluate(() => document.body.style.overflow)).toBe('hidden');
+
+  await page.keyboard.press('Tab');
+  const close = dialog.getByRole('button', { name: '关闭' });
+  await expect(close).toBeFocused();
+  const focusRing = await close.evaluate(element => getComputedStyle(element).boxShadow);
+  expect(focusRing).not.toBe('none');
+  await page.keyboard.press('Shift+Tab');
+  await expect(balance).toBeFocused();
+
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(trigger).toBeFocused();
+  expect(await page.evaluate(() => document.body.style.overflow)).toBe('');
+});
+
 test('interest and account-level fee enter without a symbol', async ({ page }) => {
   await setup(page);
   await page.locator('header').getByRole('button', { name: '记一笔', exact: true }).click();
@@ -1702,7 +1740,7 @@ test('positions page values open options against the chain', async ({ page }) =>
 
 test('cost scanner shows projected candidates and prefills entry without writing', async ({ page }) => {
   await setup(page);
-  await page.locator('nav').getByRole('button', { name: '扫描', exact: true }).click();
+  await page.locator('nav').getByRole('button', { name: '降本扫描', exact: true }).click();
   await page.getByRole('group', { name: '扫描类型' }).getByRole('button', { name: '降本扫描', exact: true }).click();
   await expect(page.getByRole('heading', { name: '降本扫描', level: 1 })).toBeVisible();
   await expect(page.getByText(/nasdaq · 240 条 · 延迟/)).toBeVisible();
@@ -1712,6 +1750,11 @@ test('cost scanner shows projected candidates and prefills entry without writing
   await expect(row).toContainText('$209.35');
   await expect(row).toContainText('锁定亏损');
   await expect.poll(() => page.evaluate(() => (window as any).testCalls.filter((call: any) => call.command === 'scan_cost_reduction').at(-1)?.args.campaignId)).toBe('campaign');
+
+  const probability = page.getByRole('columnheader', { name: '概率 ITM', exact: true });
+  await expect(probability).toBeHidden();
+  await page.getByRole('button', { name: '显示全部列', exact: true }).click();
+  await expect(probability).toBeVisible();
 
   await row.getByRole('button', { name: '记一笔' }).click();
   await expect(page.getByRole('heading', { name: '记录交易' })).toBeVisible();
@@ -1732,7 +1775,7 @@ test('cost scanner explains why an empty result has no candidates', async ({ pag
       candidates: [],
     };
   });
-  await page.locator('nav').getByRole('button', { name: '扫描', exact: true }).click();
+  await page.locator('nav').getByRole('button', { name: '降本扫描', exact: true }).click();
   await page.getByRole('group', { name: '扫描类型' }).getByRole('button', { name: '降本扫描', exact: true }).click();
   await page.getByLabel('允许卖出 Put').check();
   await page.locator('.cost-reduction').getByRole('button', { name: '扫描', exact: true }).click();
@@ -1811,7 +1854,7 @@ test('watchlist scan ranks cash-secured puts and records one', async ({ page }) 
       }],
     };
   });
-  await page.locator('nav').getByRole('button', { name: '扫描', exact: true }).click();
+  await page.locator('nav').getByRole('button', { name: '新开仓扫描', exact: true }).click();
   await page.getByRole('group', { name: '扫描类型' }).getByRole('button', { name: '新开仓扫描', exact: true }).click();
   const row = page.getByRole('row').filter({ hasText: 'AAPL' }).first();
   await expect(row).toContainText('95.00P');
@@ -1834,7 +1877,7 @@ test('watchlist auto-fetches missing chains and offers manual import', async ({ 
       symbols: [{ symbol: 'AAPL', price: 100, chainStatus: 'missing', error: '尚未导入期权链', outcome: null }],
     };
   });
-  await page.locator('nav').getByRole('button', { name: '扫描', exact: true }).click();
+  await page.locator('nav').getByRole('button', { name: '新开仓扫描', exact: true }).click();
   await page.getByRole('group', { name: '扫描类型' }).getByRole('button', { name: '新开仓扫描', exact: true }).click();
   await expect.poll(() => page.evaluate(() => (window as any).testCalls.filter((call: any) => call.command === 'fetch_option_chain').map((call: any) => call.args.symbol))).toContain('AAPL');
   await expect(page.getByText('自动获取期权链失败', { exact: false })).toBeVisible();

@@ -44,7 +44,7 @@ export function SectionCard({
 }
 
 export function StatGrid({ children, className }: { children: ReactNode; className?: string }) {
-  return <div className={cn('grid gap-3 sm:grid-cols-2 xl:grid-cols-4', className)}>{children}</div>;
+  return <div className={cn('grid gap-4 sm:grid-cols-2 xl:grid-cols-4', className)}>{children}</div>;
 }
 
 export function Stat({
@@ -59,7 +59,7 @@ export function Stat({
   tone?: 'positive' | 'negative' | 'warning';
 }) {
   return (
-    <div className="rounded-xl border bg-card px-4 py-3 shadow-xs/5">
+    <div className="rounded-lg border bg-card px-4 py-3 shadow-xs/5">
       <p className="text-muted-foreground text-xs">{label}</p>
       <p
         className={cn(

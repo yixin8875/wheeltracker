@@ -6,6 +6,7 @@ import { Card, CardDescription, CardHeader, CardPanel, CardTitle } from '@/compo
 import { Input } from '@/components/ui/input';
 import { Spinner } from '@/components/ui/spinner';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Modal } from '@/components/modal';
 import { api, labels, money, percent } from './lib';
 import type { CashMovement, Summary } from './types';
 
@@ -35,7 +36,7 @@ export function AccountCashPanel({ summary, onEntry, onReconcile }: {
           <Button variant="outline" size="sm" onClick={() => onEntry('cash_withdrawal')}>记录出金</Button>
           <Button variant="ghost" size="sm" onClick={onReconcile}><ScaleIcon />与券商对账</Button>
         </div>
-        <div className="summary-strip cash-summary grid gap-4 rounded-xl border bg-muted/40 p-4 sm:grid-cols-3">
+        <div className="summary-strip cash-summary grid gap-4 border-t pt-4 sm:grid-cols-3">
           <div className="grid gap-0.5">
             <span className="text-xs text-muted-foreground">{tracked ? '账户现金' : '交易现金流净额'}</span>
             <strong className={`num text-2xl font-semibold tracking-tight ${cash < 0 ? 'negative text-destructive-foreground' : ''}`}>{money(cash)}</strong>
@@ -84,8 +85,7 @@ export function ReconcileModal({ accountId, summary, onClose }: {
   const difference = brokerValue != null && Number.isFinite(brokerValue) ? brokerValue - cash : null;
 
   return (
-    <div className="modal-backdrop fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-black/40 p-4 backdrop-blur-sm">
-      <section role="dialog" aria-modal="true" aria-labelledby="reconcile-title" className="modal wide w-full max-w-3xl space-y-4 rounded-2xl border bg-card p-5 shadow-xl">
+    <Modal labelledBy="reconcile-title" onClose={onClose} className="max-w-3xl space-y-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h2 id="reconcile-title" className="font-heading text-lg font-semibold">与券商对账</h2>
@@ -96,7 +96,7 @@ export function ReconcileModal({ accountId, summary, onClose }: {
         <div className="reconcile-grid grid gap-4 sm:grid-cols-2">
           <label className="grid gap-1.5 text-xs font-medium text-muted-foreground">
             券商显示的现金余额（USD）
-            <Input autoFocus type="text" inputMode="decimal" placeholder="例如 12,345.67" value={broker} onChange={event => setBroker(event.target.value)} />
+            <Input data-autofocus type="text" inputMode="decimal" placeholder="例如 12,345.67" value={broker} onChange={event => setBroker(event.target.value)} />
           </label>
           <dl className="scenario-values reconcile-values grid grid-cols-3 gap-3 rounded-xl border bg-muted/40 p-3">
             <div className="grid gap-0.5"><dt className="text-xs text-muted-foreground">账本现金</dt><dd className="num text-sm font-medium">{money(cash)}</dd></div>
@@ -139,7 +139,6 @@ export function ReconcileModal({ accountId, summary, onClose }: {
           <p className="text-sm text-muted-foreground">账本还没有产生现金变动的事件。</p>
         ) : null}
         <p className="footnote text-xs leading-relaxed text-muted-foreground">现金变动按美东交易日排序，展示最近 60 笔；到期作废不产生现金，因此不在列表中。对账结果不会保存。</p>
-      </section>
-    </div>
+    </Modal>
   );
 }

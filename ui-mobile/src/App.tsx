@@ -11,6 +11,7 @@ import {
   SunMoonIcon,
   TrendingDownIcon,
   TrendingUpIcon,
+  TriangleAlert,
   UserIcon,
   type LucideIcon,
 } from 'lucide-react'
@@ -54,13 +55,23 @@ const FILTERS: { key: ExpiryFilter; label: string }[] = [
   { key: 'later', label: '更远' },
 ]
 
-function money(value: number | null | undefined, digits = 2) {
+function money(value: number | null | undefined) {
   if (value === null || value === undefined || !Number.isFinite(value)) return '—'
   const normalized = Object.is(value, -0) ? 0 : value
-  return normalized.toLocaleString('en-US', {
-    minimumFractionDigits: digits,
-    maximumFractionDigits: digits,
-  })
+  return new Intl.NumberFormat('en-US', {
+    style: 'currency',
+    currency: 'USD',
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(normalized)
+}
+
+function strike(value: number | null | undefined) {
+  if (value === null || value === undefined || !Number.isFinite(value)) return '—'
+  return `$${value.toLocaleString('en-US', {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 2,
+  })}`
 }
 
 function percent(value: number | null | undefined) {
@@ -75,7 +86,7 @@ function dteLabel(days: number) {
 }
 
 function rightLabel(right: string) {
-  return right.toUpperCase() === 'P' ? 'PUT' : 'CALL'
+  return right.toUpperCase() === 'P' ? 'Put' : 'Call'
 }
 
 function holdingsCost(campaigns: Campaign[], lot: Lot) {
@@ -131,7 +142,7 @@ function Segmented<T extends string>({
           variant={option.value === value ? 'secondary' : 'ghost'}
           aria-pressed={option.value === value}
           onClick={() => onChange(option.value)}
-          className="flex-1"
+          className={cn('flex-1', option.value === value && 'font-medium shadow-xs ring-1 ring-border')}
         >
           {option.label}
         </Button>
@@ -145,24 +156,62 @@ function ChipValue({ children }: { children: ReactNode }) {
 }
 
 function CampaignBadge({ campaign }: { campaign: Campaign }) {
-  if (campaign.status !== 'active') {
-    return (
+  const belowCost = campaign.status === 'active' && (campaign.safetyMargin ?? 0) < 0
+  return (
+    <span className="flex flex-wrap items-center gap-1">
       <Badge variant="secondary" size="sm">
         {statusLabel(campaign.status)}
       </Badge>
-    )
-  }
-  if ((campaign.safetyMargin ?? 0) < 0) {
-    return (
-      <Badge variant="warning" size="sm">
-        进行中
-      </Badge>
-    )
-  }
+      {belowCost && (
+        <Badge variant="warning" size="sm">
+          <TriangleAlert className="size-3" />
+          已跌破成本
+        </Badge>
+      )}
+    </span>
+  )
+}
+
+const WHEEL_STEPS = ['卖 Put', '指派', 'Covered Call', '结束'] as const
+
+function CampaignCycle({ campaign }: { campaign: Campaign }) {
+  const current = campaign.status === 'closed' ? 3 : campaign.shares > 0 ? 2 : 0
   return (
-    <Badge variant="success" size="sm">
-      进行中
-    </Badge>
+    <ol className="flex items-center" aria-label={`车轮周期：${WHEEL_STEPS[current]}`}>
+      {WHEEL_STEPS.map((step, index) => {
+        const done = campaign.status === 'closed' || index < current
+        const active = campaign.status !== 'closed' && index === current
+        return (
+          <li
+            key={step}
+            aria-current={active ? 'step' : undefined}
+            className={cn('flex items-center', index < WHEEL_STEPS.length - 1 && 'flex-1')}
+          >
+            <span
+              aria-hidden="true"
+              className={cn(
+                'size-1.5 shrink-0 rounded-full',
+                done ? 'bg-banked' : active ? 'bg-foreground ring-2 ring-foreground/15' : 'bg-muted-foreground/30',
+              )}
+            />
+            <span
+              className={cn(
+                'ml-1 whitespace-nowrap text-[11px] leading-none',
+                done ? 'text-banked' : active ? 'font-medium text-foreground' : 'text-muted-foreground/70',
+              )}
+            >
+              {step}
+            </span>
+            {index < WHEEL_STEPS.length - 1 && (
+              <span
+                aria-hidden="true"
+                className={cn('mx-1.5 h-px flex-1', index < current ? 'bg-banked/40' : 'bg-border')}
+              />
+            )}
+          </li>
+        )
+      })}
+    </ol>
   )
 }
 
@@ -208,6 +257,9 @@ export default function App() {
       root.classList.toggle('dark', dark)
       if (theme === 'auto') root.removeAttribute('data-theme')
       else root.setAttribute('data-theme', theme)
+      document
+        .querySelector<HTMLMetaElement>('meta[name="theme-color"]')
+        ?.setAttribute('content', dark ? '#171717' : '#ffffff')
     }
     apply()
     media.addEventListener('change', apply)
@@ -362,11 +414,25 @@ export default function App() {
               onClick={() => setTab(item.key)}
               aria-current={active ? 'page' : undefined}
               className={cn(
-                'h-auto flex-col gap-1 rounded-lg py-1.5 text-[11px] font-normal',
-                active ? 'text-foreground' : 'text-muted-foreground',
+                'relative h-auto flex-col gap-1 rounded-lg py-1.5 text-[11px]',
+                active ? 'font-medium text-foreground' : 'font-normal text-muted-foreground',
               )}
             >
-              <Icon className={cn('size-5', active ? 'opacity-100' : 'opacity-70')} />
+              <span
+                aria-hidden="true"
+                className={cn(
+                  'absolute inset-x-6 top-0 h-0.5 rounded-full bg-foreground transition-opacity',
+                  active ? 'opacity-100' : 'opacity-0',
+                )}
+              />
+              <span className="relative">
+                <Icon className={cn('size-5', active ? 'opacity-100' : 'opacity-70')} />
+                {item.key === 'expiry' && counts.overdue > 0 && (
+                  <span className="num absolute -right-2.5 -top-1.5 min-w-4 rounded-full bg-destructive px-1 text-center text-[11px] font-medium leading-4 text-white">
+                    {counts.overdue}
+                  </span>
+                )}
+              </span>
               {item.label}
             </Button>
           )
@@ -418,6 +484,13 @@ function Home({
 }) {
   const { summary, campaigns, positions } = data
   const urgent = positions.filter((position) => position.daysLeft <= 3)
+  const nextCampaign = [...campaigns]
+    .filter((campaign) => campaign.status === 'active')
+    .sort((left, right) => {
+      const leftDays = left.nextOption?.daysLeft ?? Number.POSITIVE_INFINITY
+      const rightDays = right.nextOption?.daysLeft ?? Number.POSITIVE_INFINITY
+      return leftDays - rightDays
+    })[0]
   return (
     <>
       <Card>
@@ -432,6 +505,26 @@ function Home({
           <p className="num text-3xl font-semibold tracking-tight">{money(summary.premiumRealized)}</p>
         </CardHeader>
         <CardPanel className="p-4 pt-0">
+          {nextCampaign && (
+            <div className="mb-3 flex items-center justify-between gap-3 rounded-lg bg-muted/50 px-3 py-2 text-xs">
+              <span className="min-w-0 truncate text-muted-foreground">
+                {nextCampaign.symbol}
+                {nextCampaign.nextOption
+                  ? ` · ${nextCampaign.nextOption.expiry} 到期`
+                  : ` · ${nextCampaign.shares} 股`}
+              </span>
+              <span className="shrink-0 text-muted-foreground">
+                {nextCampaign.shares > 0 ? '有效成本' : '已落袋'}{' '}
+                <strong className="num text-sm font-semibold text-foreground">
+                  {money(
+                    nextCampaign.shares > 0
+                      ? nextCampaign.costB
+                      : nextCampaign.premiumRealized,
+                  )}
+                </strong>
+              </span>
+            </div>
+          )}
           <div className="grid grid-cols-3 gap-2 border-t pt-3">
             <Figure label="未平仓" value={money(summary.premiumOpen)} />
             <Figure label="Put 义务" value={money(summary.collateral)} />
@@ -486,6 +579,14 @@ function Home({
             {campaigns.length}
           </Badge>
         </div>
+        <details className="rounded-xl border bg-muted/30 px-3 py-2.5 text-xs text-muted-foreground">
+          <summary className="cursor-pointer select-none font-medium text-foreground">成本口径</summary>
+          <div className="mt-2 space-y-1.5 leading-relaxed">
+            <p><span className="text-foreground">有效成本</span>：持股成本扣除已落袋权利金，是当前的成本线。</p>
+            <p><span className="text-foreground">纯股票</span>：只按买入价计算，不扣权利金。</p>
+            <p><span className="text-foreground">含未平仓</span>：再扣除尚未到期的权利金，是最乐观的成本。</p>
+          </div>
+        </details>
         {campaigns.length === 0 && (
           <Empty className="rounded-2xl border border-dashed py-10">
             <EmptyHeader>
@@ -496,50 +597,81 @@ function Home({
         )}
         {campaigns.length > 0 && (
           <div className="flex flex-col gap-2.5">
-            {campaigns.map((campaign) => (
-              <Card key={campaign.id}>
-                <CardHeader className="gap-1 p-4 pb-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex min-w-0 items-center gap-2">
-                      <CardTitle className="truncate text-base">{campaign.symbol}</CardTitle>
-                      <CampaignBadge campaign={campaign} />
-                    </div>
-                    <span className="num shrink-0 text-xs text-muted-foreground">
-                      {campaign.shares} 股
-                    </span>
-                  </div>
-                </CardHeader>
-                <CardPanel className="p-4 pt-0">
-                  <div className="grid grid-cols-3 gap-2 border-t pt-3">
-                    <Figure label="成本 B" value={money(campaign.costB)} />
-                    <Figure label="成本 A" value={money(campaign.costA)} />
-                    <Figure label="成本 C′" value={money(campaign.costC)} />
-                  </div>
-                  <div className="mt-3 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
-                    <span>已落袋 {money(campaign.premiumRealized)}</span>
-                    <span>未平仓 {money(campaign.premiumOpen)}</span>
-                    {campaign.safetyMargin !== null && (
-                      <span
-                        className={cn(
-                          'num',
-                          campaign.safetyMargin < 0
-                            ? 'text-destructive-foreground'
-                            : 'text-success-foreground',
-                        )}
-                      >
-                        安全边际 {percent(campaign.safetyMargin)}
+            {campaigns.map((campaign) => {
+              const primary = campaign.status === 'closed'
+                ? campaign.realizedPnl
+                : campaign.shares > 0
+                  ? campaign.costB
+                  : campaign.premiumRealized
+              const primaryLabel = campaign.status === 'closed'
+                ? '已实现盈亏'
+                : campaign.shares > 0
+                  ? '有效成本 / 股'
+                  : '累计已落袋'
+              return (
+                <Card key={campaign.id}>
+                  <CardHeader className="gap-1 p-4 pb-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex min-w-0 items-center gap-2">
+                        <CardTitle className="truncate text-base">{campaign.symbol}</CardTitle>
+                        <CampaignBadge campaign={campaign} />
+                      </div>
+                      <span className="num shrink-0 text-xs text-muted-foreground">
+                        {campaign.shares} 股
                       </span>
-                    )}
-                  </div>
-                  {campaign.nextOption && (
-                    <p className="mt-3 rounded-lg bg-muted/60 px-3 py-2 text-xs text-muted-foreground">
-                      下一张 {rightLabel(campaign.nextOption.right)} ${campaign.nextOption.strike} ·{' '}
-                      {campaign.nextOption.expiry} · {dteLabel(campaign.nextOption.daysLeft)}
-                    </p>
-                  )}
-                </CardPanel>
-              </Card>
-            ))}
+                    </div>
+                  </CardHeader>
+                  <CardPanel className="p-4 pt-0">
+                    <CampaignCycle campaign={campaign} />
+                    <div className="mt-3 border-t pt-3">
+                      <div className="flex items-end justify-between gap-3">
+                        <div className="min-w-0">
+                          <p className="text-[11px] text-muted-foreground">{primaryLabel}</p>
+                          <p className="num mt-0.5 text-2xl font-semibold tracking-tight">
+                            {money(primary)}
+                          </p>
+                          {campaign.costB != null && campaign.costB <= 0 && (
+                            <p className="text-[11px] text-banked">成本已归零</p>
+                          )}
+                        </div>
+                        <div className="grid shrink-0 gap-0.5 text-right text-[11px] text-muted-foreground">
+                          <p>
+                            纯股票{' '}
+                            <span className="num text-foreground">{money(campaign.costA)}</span>
+                          </p>
+                          <p>
+                            含未平仓{' '}
+                            <span className="num text-foreground">{money(campaign.costC)}</span>
+                          </p>
+                        </div>
+                      </div>
+                      <div className="mt-3 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
+                        <span>已落袋 <span className="num text-banked">{money(campaign.premiumRealized)}</span></span>
+                        <span>未平仓 {money(campaign.premiumOpen)}</span>
+                        {campaign.safetyMargin !== null && (
+                          <span
+                            className={cn(
+                              'num',
+                              campaign.safetyMargin < 0
+                                ? 'text-destructive-foreground'
+                                : 'text-banked',
+                            )}
+                          >
+                            安全边际 {percent(campaign.safetyMargin)}
+                          </span>
+                        )}
+                      </div>
+                      {campaign.nextOption && (
+                        <p className="mt-3 rounded-lg bg-muted/60 px-3 py-2 text-xs text-muted-foreground">
+                          下一张 {rightLabel(campaign.nextOption.right)} {strike(campaign.nextOption.strike)} ·{' '}
+                          {campaign.nextOption.expiry} · {dteLabel(campaign.nextOption.daysLeft)}
+                        </p>
+                      )}
+                    </div>
+                  </CardPanel>
+                </Card>
+              )
+            })}
           </div>
         )}
       </section>
@@ -595,7 +727,7 @@ function Holdings({
               </CardHeader>
               <CardPanel className="p-4 pt-0">
                 <div className="grid grid-cols-3 gap-2 border-t pt-3">
-                  <Figure label="成本 / 股" value={money(holdingsCost(campaigns, lot))} />
+                  <Figure label="有效成本" value={money(holdingsCost(campaigns, lot))} />
                   <Figure label="买入价" value={money(lot.costPerShare)} />
                   <Figure label="建仓日" value={lot.openedAt} />
                 </div>
@@ -650,7 +782,7 @@ function Expiry({
             variant={filter === item.key ? 'secondary' : 'outline'}
             aria-pressed={filter === item.key}
             onClick={() => setFilter(item.key)}
-            className="rounded-full"
+            className={cn('rounded-full', filter === item.key && 'font-medium shadow-xs ring-1 ring-border')}
           >
             {item.label}
             <ChipValue>{counts[item.key]}</ChipValue>
@@ -711,7 +843,7 @@ function PositionCard({
       </CardHeader>
       <CardPanel className="p-4 pt-0">
         <div className="grid grid-cols-3 gap-2 border-t pt-3">
-          <Figure label="行权价" value={`$${money(position.strike, 1)}`} />
+          <Figure label="行权价" value={strike(position.strike)} />
           <Figure label="到期" value={position.expiry} />
           <Figure
             label="净权利金"
@@ -821,7 +953,7 @@ function Profile({
             </div>
             <div className="flex items-center justify-between gap-3 py-2.5 text-sm">
               <span>版本</span>
-              <span className="num text-xs text-muted-foreground">0.6.0</span>
+              <span className="num text-xs text-muted-foreground">{__APP_VERSION__}</span>
             </div>
           </div>
         </CardPanel>

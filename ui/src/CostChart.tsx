@@ -9,24 +9,18 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { NativeSelect } from '@/components/native-select';
 import type { CostPoint, Price } from './types';
 import { money } from './lib';
+import { chartPalette } from './chart-theme';
+import { useIsDark } from './theme';
 echarts.use([LineChart, GridComponent, TooltipComponent, LegendComponent, CanvasRenderer]);
 
-const TRACKS = [
-  { name: 'A · 纯股票成本', key: 'costA' as const, color: '#a1a1aa', type: 'dashed' },
-  { name: 'B · 已落袋有效成本', key: 'costB' as const, color: '#18181b', type: 'solid' },
-  { name: 'C′ · 含未平仓权利金', key: 'costC' as const, color: '#d4d4d8', type: 'dotted' },
-];
-const INK = '#18181b';
-const INK_2 = '#52525b';
-const INK_3 = '#71717a';
-const LINE = 'rgba(24, 24, 27, .18)';
-const GRID = 'rgba(24, 24, 27, .07)';
 const FONT = 'Inter, "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", sans-serif';
 
 export function CostChart({ points, prices = [], symbol, callStrike }: { points: CostPoint[]; prices?: Price[]; symbol?: string; callStrike?: number }) {
   const element = useRef<HTMLDivElement>(null);
   const [table, setTable] = useState(false);
   const [track, setTrack] = useState('all');
+  const dark = useIsDark();
+  const palette = useMemo(() => chartPalette(dark), [dark]);
   const quotes = useMemo(() => [...prices].filter(price => price.close > 0).sort((left, right) => left.date.localeCompare(right.date)), [prices]);
   const quoteByDate = useMemo(() => new Map(quotes.map(price => [price.date, price.close])), [quotes]);
   const axis = useMemo(() => [...new Set([...points.map(point => point.at), ...quotes.map(price => price.date)])].sort(), [points, quotes]);
@@ -52,7 +46,12 @@ export function CostChart({ points, prices = [], symbol, callStrike }: { points:
   useEffect(() => {
     if (!element.current || table || !points.length) return;
     const chart = echarts.init(element.current);
-    const series = TRACKS
+    const tracks = [
+      { name: 'A · 纯股票成本', key: 'costA' as const, color: palette.costA, type: 'dashed' as const },
+      { name: 'B · 已落袋有效成本', key: 'costB' as const, color: palette.costB, type: 'solid' as const },
+      { name: 'C′ · 含未平仓权利金', key: 'costC' as const, color: palette.costC, type: 'dotted' as const },
+    ];
+    const series = tracks
       .filter(item => track === 'all' || track === item.key)
       .map(item => ({
         name: item.name,
@@ -61,15 +60,15 @@ export function CostChart({ points, prices = [], symbol, callStrike }: { points:
         symbolSize: 8,
         data: axis.map(date => costAt(date)?.[item.key] ?? null),
         connectNulls: true,
-        itemStyle: { color: item.color, borderColor: '#ffffff', borderWidth: 2 },
+        itemStyle: { color: item.color, borderColor: palette.dotBorder, borderWidth: 2 },
         lineStyle: { width: item.key === 'costB' ? 2.5 : 1.5, type: item.type, opacity: item.key === 'costB' ? 1 : .9 },
         markLine: item.key !== 'costB' || (!lastPrice && callStrike == null) ? undefined : {
           symbol: 'none',
           silent: true,
-          label: { color: INK_3, fontSize: 11, formatter: (parameter: { name?: string }) => parameter.name ?? '' },
+          label: { color: palette.ink3, fontSize: 11, formatter: (parameter: { name?: string }) => parameter.name ?? '' },
           data: [
-            lastPrice != null ? { name: `现价 ${money(lastPrice)}`, yAxis: lastPrice, lineStyle: { color: INK, type: 'dashed', width: 1 } } : null,
-            callStrike != null ? { name: `Call 行权价 ${money(callStrike)}`, yAxis: callStrike, lineStyle: { color: '#a16207', type: 'dashed', width: 1 } } : null,
+            lastPrice != null ? { name: `现价 ${money(lastPrice)}`, yAxis: lastPrice, lineStyle: { color: palette.ink, type: 'dashed', width: 1 } } : null,
+            callStrike != null ? { name: `Call 行权价 ${money(callStrike)}`, yAxis: callStrike, lineStyle: { color: palette.callStrike, type: 'dashed', width: 1 } } : null,
           ].filter(Boolean),
         },
       }));
@@ -79,20 +78,20 @@ export function CostChart({ points, prices = [], symbol, callStrike }: { points:
       symbolSize: 4,
       data: axis.map(date => quoteByDate.get(date) ?? null),
       connectNulls: false,
-      itemStyle: { color: INK_2 },
+      itemStyle: { color: palette.ink2 },
       lineStyle: { width: 1.5, type: 'solid', opacity: .7 },
     }] : [];
     chart.setOption({
-      backgroundColor: 'transparent', textStyle: { color: INK_2, fontFamily: FONT, fontSize: 12 },
+      backgroundColor: 'transparent', textStyle: { color: palette.ink2, fontFamily: FONT, fontSize: 12 },
       grid: { left: 16, right: 20, top: 48, bottom: 16, containLabel: true },
-      legend: { top: 4, itemWidth: 14, itemHeight: 8, itemGap: 20, textStyle: { color: INK_2, fontSize: 12 } },
+      legend: { top: 4, itemWidth: 14, itemHeight: 8, itemGap: 20, textStyle: { color: palette.ink2, fontSize: 12 } },
       tooltip: {
         trigger: 'axis',
-        backgroundColor: '#ffffff',
-        borderColor: LINE,
+        backgroundColor: palette.tooltipBg,
+        borderColor: palette.tooltipBorder,
         borderWidth: 1,
-        textStyle: { color: INK, fontSize: 12 },
-        extraCssText: 'box-shadow: 0 8px 24px rgba(24,24,27,.10); border-radius: 8px;',
+        textStyle: { color: palette.ink, fontSize: 12 },
+        extraCssText: palette.tooltipShadow,
         axisPointer: { type: 'cross' },
         formatter: (parameters: unknown) => {
           const list = parameters as { axisValue?: string }[];
@@ -116,19 +115,19 @@ export function CostChart({ points, prices = [], symbol, callStrike }: { points:
       },
       xAxis: {
         type: 'category', data: axis, boundaryGap: false,
-        axisLine: { lineStyle: { color: LINE } }, axisTick: { show: false },
-        axisLabel: { color: INK_3, fontSize: 11, alignMinLabel: 'left', alignMaxLabel: 'right', hideOverlap: true, formatter: (value: string) => value.slice(5) },
+        axisLine: { lineStyle: { color: palette.line } }, axisTick: { show: false },
+        axisLabel: { color: palette.ink3, fontSize: 11, alignMinLabel: 'left', alignMaxLabel: 'right', hideOverlap: true, formatter: (value: string) => value.slice(5) },
       },
       yAxis: {
         type: 'value', scale: true, axisLine: { show: false }, axisTick: { show: false },
-        axisLabel: { color: INK_3, fontSize: 11, formatter: (value: number) => `$${value}` },
-        splitLine: { lineStyle: { color: GRID } },
+        axisLabel: { color: palette.ink3, fontSize: 11, formatter: (value: number) => `$${value}` },
+        splitLine: { lineStyle: { color: palette.grid } },
       },
       series: [...series, ...priceSeries],
     });
     const observer = new ResizeObserver(() => chart.resize()); observer.observe(element.current);
     return () => { observer.disconnect(); chart.dispose(); };
-  }, [points, prices, quotes, quoteByDate, axis, lastPrice, callStrike, table, track]);
+  }, [points, prices, quotes, quoteByDate, axis, lastPrice, callStrike, table, track, palette]);
 
   return (
     <Card>
@@ -138,7 +137,7 @@ export function CostChart({ points, prices = [], symbol, callStrike }: { points:
       <CardPanel className="space-y-3">
         <div className="flex flex-wrap items-center justify-end gap-2">
           <label className="sr-only" htmlFor="cost-track">成本口径</label>
-          <NativeSelect id="cost-track" className="w-44" value={track} onChange={event => setTrack(event.target.value)}>
+          <NativeSelect id="cost-track" className="w-44 shrink-0" value={track} onChange={event => setTrack(event.target.value)}>
             <option value="all">三轨对比</option>
             <option value="costA">纯股票成本</option>
             <option value="costB">已落袋有效成本</option>

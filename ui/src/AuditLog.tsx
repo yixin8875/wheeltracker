@@ -115,14 +115,14 @@ export function AuditLogPage({ accountId }: { accountId: string }) {
         <div className="flex flex-wrap items-end justify-end gap-2">
           <label className="grid gap-1.5 text-xs text-muted-foreground">
             范围
-            <NativeSelect aria-label="审计范围" className="w-36" value={scope} onChange={event => setScope(event.target.value as 'account' | 'all')}>
+            <NativeSelect aria-label="审计范围" className="w-36 shrink-0" value={scope} onChange={event => setScope(event.target.value as 'account' | 'all')}>
               <option value="account">当前账户</option>
               <option value="all">全部账户</option>
             </NativeSelect>
           </label>
           <label className="grid gap-1.5 text-xs text-muted-foreground">
             动作
-            <NativeSelect aria-label="审计动作筛选" className="w-32" value={action} onChange={event => setAction(event.target.value)}>
+            <NativeSelect aria-label="审计动作筛选" className="w-32 shrink-0" value={action} onChange={event => setAction(event.target.value)}>
               <option value="">全部动作</option>
               <option value="insert">新增</option>
               <option value="update">修改</option>
