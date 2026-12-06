@@ -881,6 +881,13 @@ export default function App() {
                         <AlertDescription>期权行情更新失败：{optionQuotes.errors.join('；')}</AlertDescription>
                       </Alert>
                     )}
+                    {positions.length > pricedOptions.length && (
+                      <Alert variant="warning" role="status">
+                        <AlertDescription>
+                          有 {positions.length - pricedOptions.length} 个合约尚无可用期权报价，未计入期权浮动盈亏。可点「更新期权行情」重试；已到期或到期日超出期权链抓取范围（约 3 年）的合约无法自动取价，请手工处理或导入行情。
+                        </AlertDescription>
+                      </Alert>
+                    )}
                     <div className="overflow-hidden rounded-lg border bg-card">
                       <Table>
                         <TableHeader>

@@ -14,7 +14,18 @@ use crate::option_chain::{self, ChainFetch};
 const USER_AGENT: &str =
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36";
 
-pub const MAX_DAYS: i64 = 730;
+/// Nasdaq lists LEAPS up to roughly three years out; a two-year window used to
+/// cut off contracts such as SOXL 2029-01-19 while the rest of the chain kept
+/// working, so held far-dated positions silently showed no mark.
+pub const MAX_DAYS: i64 = 1095;
+
+/// Whether a contract expiry is far enough out that the provider window cannot
+/// cover it. Used to label an unpriced position instead of blaming the snapshot.
+/// The request uses `expiry + 1 day` as its inclusive end date, so the last
+/// coverable expiry is one day before the cap.
+pub fn expiry_within_window(expiry: Date, today: Date) -> bool {
+    expiry < today + time::Duration::days(MAX_DAYS)
+}
 
 fn client() -> Result<reqwest::Client, String> {
     reqwest::Client::builder()
@@ -99,9 +110,11 @@ mod tests {
     }
 
     #[test]
-    fn max_window_is_two_years() {
+    fn max_window_covers_listed_leaps() {
         let from = Date::from_calendar_date(2026, Month::November, 20).unwrap();
         let to = from + time::Duration::days(MAX_DAYS);
-        assert_eq!(to.year(), 2028);
+        assert_eq!(to.year(), 2029);
+        let leaps = Date::from_calendar_date(2029, Month::January, 19).unwrap();
+        assert!(expiry_within_window(leaps, from));
     }
 }

@@ -85,15 +85,28 @@ impl<'a> QuoteBook<'a> {
         }
         let now = self.now;
         let chain = self.chains.get(&symbol).expect("inserted above");
-        let (chain_status, chain_fetched_at) = match &chain.snapshot {
+        let quote = chain.quote(&position.contract);
+        let (mut chain_status, chain_fetched_at) = match &chain.snapshot {
             Some(snapshot) => (
                 views::chain_freshness(&snapshot.fetched_at, now),
                 Some(snapshot.fetched_at.clone()),
             ),
             None => ("missing".to_string(), None),
         };
+        // A held expiry beyond the stored chain — or beyond what the provider
+        // will return at all — is not a stale snapshot, it simply has no quote
+        // in range. Label it so the table does not imply the price is current.
+        if quote.is_none() && chain.snapshot.is_some() && position.contract.expiry >= today {
+            let covered_through = chain.quotes.keys().map(|key| key.expiry).max();
+            let beyond_chain = covered_through.is_some_and(|last| position.contract.expiry > last);
+            if beyond_chain
+                || !options_market::expiry_within_window(position.contract.expiry, today)
+            {
+                chain_status = "out_of_range".to_string();
+            }
+        }
         QuoteInfo {
-            valuation: views::option_valuation(position, chain.quote(&position.contract), today),
+            valuation: views::option_valuation(position, quote, today),
             chain_status,
             chain_fetched_at,
         }
@@ -5412,6 +5425,35 @@ mod tests {
         assert_eq!(view.totals.option_priced_count, 1);
         assert_eq!(view.totals.option_unpriced_count, 1);
         assert_eq!(view.totals.option_unrealized_pnl, 150.0);
+    }
+
+    #[test]
+    fn contract_beyond_the_stored_chain_is_labelled_out_of_range() {
+        let conn = db();
+        store::ensure_account(&conn, "main", "默认账户").unwrap();
+        let near = store::today() + time::Duration::days(30);
+        let leaps = store::today() + time::Duration::days(775);
+        store::insert_events(
+            &conn,
+            &[Event::sell_option(
+                "main",
+                "soxl",
+                1,
+                date(),
+                OptionContract::new("SOXL", leaps, 100.0, Right::Call),
+                1,
+                17.0,
+                0.0,
+            )],
+        )
+        .unwrap();
+        chain_fixture(&conn, "SOXL", near, 100.0, Right::Call, Some(1.0));
+
+        let view = holdings_for(&conn).unwrap();
+        let option = &view.options[0];
+        assert_eq!(option.chain_status, "out_of_range");
+        assert!(option.unrealized_pnl.is_none());
+        assert_eq!(view.totals.option_unpriced_count, 1);
     }
 
     #[test]

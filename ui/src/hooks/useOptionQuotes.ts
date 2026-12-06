@@ -85,7 +85,7 @@ export function useOptionQuotes(
       const from = today();
       for (const [index, item] of selected.entries()) {
         // Cover the scanner's 90-day window and every held expiry; the
-        // provider itself caps the range at 730 days.
+        // provider itself caps the range at 1095 days (~3 years).
         const to = addDays(from, 90) > addDays(item.expiry, 1)
           ? addDays(from, 90)
           : addDays(item.expiry, 1);

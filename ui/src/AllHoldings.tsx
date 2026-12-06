@@ -82,7 +82,7 @@ export function AllHoldingsPage({ view, onOpenHolding, onRefresh }: {
         {totals.optionUnpricedCount > 0 && (
           <Alert variant="warning" role="status" className="alert warning">
             <TriangleAlertIcon />
-            有 {totals.optionUnpricedCount} 个未平仓期权尚无期权报价，未计入期权浮动盈亏。请点「更新期权行情」；已到期未了结的合约不会获取报价。
+            有 {totals.optionUnpricedCount} 个未平仓期权尚无期权报价，未计入期权浮动盈亏。请点「更新期权行情」；已到期未了结的合约不会获取报价，到期日超出期权链抓取范围（约 3 年）的合约需手工导入行情。
           </Alert>
         )}
 

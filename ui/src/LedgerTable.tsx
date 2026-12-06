@@ -7,7 +7,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { NativeSelect } from '@/components/native-select';
 import { cn } from '@/lib/utils';
 import type { Entry } from './types';
-import { downloadCsv, labels, money, percent } from './lib';
+import { downloadCsv, labels, money, percent, pnlTone } from './lib';
 import { exportLedger } from './export';
 
 const statusTone: Record<string, 'warning' | 'secondary' | 'info' | 'outline'> = {
@@ -169,10 +169,10 @@ export function LedgerTable({ entries, openCampaign }: { entries: Entry[]; openC
                 <TableCell className="num text-right">{money(entry.premiumGross)}</TableCell>
                 <TableCell className="num text-right">{money(entry.closeCost)}</TableCell>
                 <TableCell className={cn('num text-right', reveal)}>{money(entry.fees)}</TableCell>
-                <TableCell className={`num text-right ${entry.netPremium < 0 ? 'text-destructive-foreground' : ''}`}>{money(entry.netPremium)}</TableCell>
+                <TableCell className={`num text-right ${pnlTone(entry.netPremium)}`}>{money(entry.netPremium)}</TableCell>
                 <TableCell className={cn('num text-right', reveal)}>{money(entry.collateral)}</TableCell>
                 <TableCell className="num text-right">{entry.daysHeld ?? '—'}</TableCell>
-                <TableCell className={`num text-right ${entry.annualizedReturn != null && entry.annualizedReturn < 0 ? 'text-destructive-foreground' : ''}`}>{percent(entry.annualizedReturn)}</TableCell>
+                <TableCell className={`num text-right ${pnlTone(entry.annualizedReturn)}`}>{percent(entry.annualizedReturn)}</TableCell>
               </TableRow>
             ))}
           </TableBody>

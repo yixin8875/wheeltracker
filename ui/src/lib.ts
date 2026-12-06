@@ -28,6 +28,7 @@ export const chainStatusLabel: Record<string, string> = {
   delayed: '延迟',
   stale: '已过期',
   missing: '无期权报价',
+  out_of_range: '超出期权链范围',
 };
 export function chainTime(value: string | null | undefined) {
   return value ? `${value.slice(0, 16)} UTC` : '—';
