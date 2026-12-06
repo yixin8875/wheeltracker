@@ -237,6 +237,11 @@
   code, kbd, samp, pre { font-family: var(--font-mono); }
 }
 
+/* macOS overlay titlebar: leave room for the traffic lights above the sidebar brand. */
+[data-shell="desktop"][data-os="macos"] [data-slot="sidebar-header"] {
+  padding-top: 1.75rem;
+}
+
 /* App utilities */
 @utility num {
   font-family: var(--font-mono);

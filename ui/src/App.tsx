@@ -14,7 +14,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
 import { Separator } from '@/components/ui/separator';
-import { SidebarInset, SidebarProvider, SidebarTrigger } from '@/components/ui/sidebar';
+import { SidebarInset, SidebarProvider, SidebarTrigger, useSidebar } from '@/components/ui/sidebar';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { ToastProvider } from '@/components/ui/toast';
 import { AppSidebar, type NavGroup } from '@/components/app-sidebar';
@@ -25,7 +25,8 @@ import { Footnote } from '@/components/page-kit';
 import { cn } from '@/lib/utils';
 import { MarketPage, usePortfolioQuotes, latestPrice, quoteTime } from './MarketData';
 import type { Account, AllAccountsOverview, AllAccountsReports, AllHoldings, AnnualReport, AppInfo, Campaign, CampaignNote, Dashboard, Detail, EventRow, InsightItem, Ledger, MonthlyIncome, NewEvent, OnboardingStatus, Position, Price, RestoreStatus, TodoView } from './types';
-import { api, chainStatusLabel, chainTime, desktop, labels, money, percent, pnlLabel, pnlTone, today } from './lib';
+import { api, chainStatusLabel, chainTime, desktop, isMacOS, labels, modShortcut, money, percent, pnlLabel, pnlTone, today } from './lib';
+import { installAppMenu, type AppCommand } from './app-menu';
 import { CostChart } from './CostChart';
 import { LedgerTable } from './LedgerTable';
 import { EventLog } from './EventLog';
@@ -123,6 +124,29 @@ function SummaryStrip({ data }: { data: Dashboard | null }) {
   );
 }
 
+/** Scroll edge for the toolbar's hairline: no border at rest, a Mac-like rule once content moves under it. */
+function useScrolled(threshold = 4) {
+  const [scrolled, setScrolled] = useState(false);
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > threshold);
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, [threshold]);
+  return scrolled;
+}
+
+/** Bridges native View-menu commands to the sidebar provider's own toggle. */
+function SidebarCommandBridge() {
+  const { toggleSidebar } = useSidebar();
+  useEffect(() => {
+    const toggle = () => toggleSidebar();
+    window.addEventListener('wheel:toggle-sidebar', toggle);
+    return () => window.removeEventListener('wheel:toggle-sidebar', toggle);
+  }, [toggleSidebar]);
+  return null;
+}
+
 export default function App() {
   const [page, setPage] = useState<Page>('dashboard');
   const [data, setData] = useState<Dashboard | null>(null);
@@ -169,6 +193,7 @@ export default function App() {
   const [reconcileOpen, setReconcileOpen] = useState(false);
   const [unavailable, setUnavailable] = useState(false);
   const generation = useRef(0); const detailGeneration = useRef(0);
+  const scrolled = useScrolled();
   const loadOverview = useCallback(async () => {
     if (!desktop) return;
     setOverviewBusy(true); setOverviewError('');
@@ -318,7 +343,7 @@ export default function App() {
   function editSaved(message: string) { saved(message); setEditingId(null); setInitial(undefined); setPage('ledger'); setLedgerTab('events'); }
   useEffect(() => {
     const handler = (event: KeyboardEvent) => {
-      if (!(event.ctrlKey || event.metaKey)) return;
+      if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
       const key = event.key.toLowerCase();
       if (key === 'k') {
         event.preventDefault();
@@ -326,11 +351,34 @@ export default function App() {
       } else if (key === 'n') {
         event.preventDefault();
         startEntry();
+      } else if (key === ',') {
+        event.preventDefault();
+        setPage('settings');
+      } else if (key === 'r') {
+        if (!desktop) return;
+        event.preventDefault();
+        if (!busy) void reload();
+      } else if (key === 'i' && event.shiftKey) {
+        event.preventDefault();
+        setPage('import');
       }
     };
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
-  }, [startEntry]);
+  }, [startEntry, reload, busy]);
+  const menuCommand = useRef<(command: AppCommand) => void>(() => {});
+  menuCommand.current = command => {
+    switch (command) {
+      case 'new-trade': startEntry(); break;
+      case 'search': setSearchOpen(true); break;
+      case 'settings': setPage('settings'); break;
+      case 'import': setPage('import'); break;
+      case 'refresh': if (desktop && !busy) void reload(); break;
+      case 'market': setPage('market'); break;
+      case 'toggle-sidebar': window.dispatchEvent(new Event('wheel:toggle-sidebar')); break;
+    }
+  };
+  useEffect(() => { void installAppMenu(command => menuCommand.current(command)); }, []);
   useEffect(() => { if (!notice) return; const timer = setTimeout(() => setNotice(''), 6000); return () => clearTimeout(timer); }, [notice]);
   function openCampaign(id: string) { setSelected(id); setPage('detail'); }
   function openCostScan(campaignId?: string) { setScanCampaign(campaignId ?? null); setPage('cost'); }
@@ -448,6 +496,7 @@ export default function App() {
     <UpdateProvider>
       <ToastProvider position="bottom-right">
         <SidebarProvider>
+          <SidebarCommandBridge />
           <AppSidebar
             navigation={navigation}
             page={navPage}
@@ -462,33 +511,43 @@ export default function App() {
             currentAccount={currentAccount}
             busy={busy}
             onSwitchAccount={switchAccount}
+            showSettings={!desktop || !isMacOS}
           />
           <SidebarInset>
-            <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center gap-3 border-b bg-background/85 px-3 backdrop-blur md:px-6">
-              <SidebarTrigger />
-              <Separator orientation="vertical" className="!h-5" />
-              <div className="min-w-0 flex-1">
-                <p className="num truncate text-xs text-muted-foreground">{asOf} · {currentAccount?.name ?? '默认账户'} · 美东交易日</p>
-                <h1 className="truncate font-heading text-xl leading-tight font-semibold tracking-tight">{title}</h1>
+            <header
+              data-tauri-drag-region
+              className={cn(
+                'sticky top-0 z-20 flex h-12 shrink-0 items-center gap-2 border-b bg-background/80 px-3 backdrop-blur-xl transition-colors md:px-5',
+                scrolled ? 'border-border/70' : 'border-transparent',
+              )}
+            >
+              <SidebarTrigger className="-ms-1" />
+              <Separator orientation="vertical" className="!h-4" />
+              <div data-tauri-drag-region className="min-w-0 flex-1">
+                <h1 data-tauri-drag-region className="truncate text-[15px] font-semibold leading-tight tracking-[-0.01em]">{title}</h1>
+                <p data-tauri-drag-region className="num truncate text-[11px] leading-tight text-muted-foreground">{asOf} · {currentAccount?.name ?? '默认账户'} · 美东交易日</p>
               </div>
-              <div className="flex items-center gap-2">
-                <Button aria-label="全局搜索" title="全局搜索（Ctrl+K）" variant="ghost" size="icon" onClick={() => setSearchOpen(true)}>
+              <div className="flex items-center gap-1">
+                <Button aria-label="全局搜索" title={`全局搜索（${modShortcut('K')}）`} variant="ghost" size="icon-sm" onClick={() => setSearchOpen(true)}>
                   <Search />
                 </Button>
-                <Button aria-label="行情" title="行情" variant="outline" size="icon" onClick={() => setPage('market')}>
+                <Button aria-label="行情" title="行情" variant="ghost" size="icon-sm" onClick={() => setPage('market')}>
                   <Activity />
                 </Button>
-                <Button aria-label="导入" title="导入" variant="outline" size="icon" onClick={() => setPage('import')}>
+                <Button aria-label="导入" title={isMacOS ? '导入（⇧⌘I）' : '导入（Ctrl+Shift+I）'} variant="ghost" size="icon-sm" onClick={() => setPage('import')}>
                   <Upload />
                 </Button>
-                <Button aria-label="刷新账本" variant="outline" size="icon" disabled={busy || !desktop} onClick={() => void reload()}>
+                <Button aria-label="刷新账本" title={`刷新账本（${modShortcut('R')}）`} variant="ghost" size="icon-sm" disabled={busy || !desktop} onClick={() => void reload()}>
                   <RefreshCw className={busy ? 'animate-spin' : undefined} />
                 </Button>
                 {page !== 'entry' && (
-                  <Button onClick={() => startEntry()}>
-                    <Plus />
-                    记一笔
-                  </Button>
+                  <>
+                    <Separator orientation="vertical" className="mx-1.5 !h-4" />
+                    <Button size="sm" onClick={() => startEntry()}>
+                      <Plus />
+                      记一笔
+                    </Button>
+                  </>
                 )}
               </div>
             </header>

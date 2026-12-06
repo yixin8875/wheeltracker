@@ -1,5 +1,9 @@
 import { invoke, isTauri } from '@tauri-apps/api/core';
 export const desktop = isTauri();
+/** macOS decides menu placement and shortcut glyphs; Windows keeps a Ctrl-based UI. */
+export const isMacOS = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+/** Renders a shortcut hint in the platform's idiom: ⌘K on macOS, Ctrl+K elsewhere. */
+export const modShortcut = (key: string) => isMacOS ? `⌘${key}` : `Ctrl+${key}`;
 export async function api<T>(command: string, args?: Record<string, unknown>): Promise<T> {
   if (!desktop) throw new Error('当前是浏览器预览。请通过桌面应用访问本地账本。');
   return invoke<T>(command, args);

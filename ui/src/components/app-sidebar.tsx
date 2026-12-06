@@ -1,4 +1,4 @@
-import { SettingsIcon, type LucideIcon } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { NativeSelect } from '@/components/native-select';
 import {
@@ -35,6 +35,7 @@ export function AppSidebar({
   currentAccount,
   busy,
   onSwitchAccount,
+  showSettings,
 }: {
   navigation: NavGroup[];
   page: string;
@@ -49,6 +50,8 @@ export function AppSidebar({
   currentAccount: Account | null;
   busy: boolean;
   onSwitchAccount: (id: string) => void;
+  /** macOS reaches Settings from the app menu; other platforms keep the sidebar entry. */
+  showSettings: boolean;
 }) {
   const { setOpenMobile } = useSidebar();
   const go = (id: string) => {
@@ -59,8 +62,8 @@ export function AppSidebar({
 
   return (
     <Sidebar collapsible="icon">
-      <SidebarHeader>
-        <div className="flex items-center gap-2 px-1 py-1 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0">
+      <SidebarHeader data-tauri-drag-region>
+        <div data-tauri-drag-region className="flex items-center gap-2 px-1 py-1 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0">
           <img src="/wheel-icon.png" alt="" width={32} height={32} className="size-8 shrink-0 rounded-lg border" />
           <div className="grid min-w-0 group-data-[collapsible=icon]:hidden">
             <span className="truncate font-heading text-sm font-semibold">Wheel Tracker</span>
@@ -133,14 +136,15 @@ export function AppSidebar({
             {currentAccount?.currency ?? 'USD'} · {accounts.length ? `共 ${accounts.length} 个可用账户` : '美元 USD'}
           </p>
         </div>
-        <SidebarMenu>
-          <SidebarMenuItem>
-            <SidebarMenuButton isActive={page === 'settings'} onClick={() => go('settings')} tooltip="设置" aria-current={page === 'settings' ? 'page' : undefined}>
-              <SettingsIcon />
-              <span>设置</span>
-            </SidebarMenuButton>
-          </SidebarMenuItem>
-        </SidebarMenu>
+        {showSettings && (
+          <SidebarMenu>
+            <SidebarMenuItem>
+              <SidebarMenuButton isActive={page === 'settings'} onClick={() => go('settings')} tooltip="设置" aria-current={page === 'settings' ? 'page' : undefined}>
+                <span>设置</span>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+          </SidebarMenu>
+        )}
         <div className="hidden group-data-[collapsible=icon]:flex group-data-[collapsible=icon]:justify-center">
           <Badge variant="outline" size="sm" className="num">
             {currentAccount?.currency ?? 'USD'}
