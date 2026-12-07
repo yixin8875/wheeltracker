@@ -81,7 +81,7 @@ async function setup(page: Page, options: { onboarding?: boolean } = {}) {
             stress: [], flags: ['locks_loss'],
           }],
         };
-        case 'list_events': return [...(state.testExtraEvents ?? []), ...(state.testSplit ? [splitEvent] : []), { id: 'ev', date: '2026-01-02', kind: 'shares_buy', symbol: 'TEST', qty: 100, price: 150, fees: 1, amount: 0, note: '=SUM(A1:A2)', expiry: null, strike: null, right: null, multiplier: null, splitNumerator: null, splitDenominator: null, splitCashInLieu: null }];
+        case 'list_events': return state.testManyEvents ?? [...(state.testExtraEvents ?? []), ...(state.testSplit ? [splitEvent] : []), { id: 'ev', date: '2026-01-02', kind: 'shares_buy', symbol: 'TEST', qty: 100, price: 150, fees: 1, amount: 0, note: '=SUM(A1:A2)', expiry: null, strike: null, right: null, multiplier: null, splitNumerator: null, splitDenominator: null, splitCashInLieu: null }];
         case 'monthly_income': return state.testMonthly ?? {
           months: [
             { month: '2025-12', premium: 50, dividends: 0, fees: 0, adjustments: 0, total: 50, cumulative: 50, closedEntries: 1 },
@@ -589,6 +589,20 @@ test('campaign timeline groups months, shows cash flow and marks assignments', a
   await expect(key).toHaveCount(1);
   await expect(key).toContainText('关键节点');
   await expect(key).toContainText('−$15,001.00');
+
+  await timeline.getByRole('button', { name: '只看关键节点', exact: true }).click();
+  await expect(timeline.getByRole('listitem')).toHaveCount(2);
+  await expect(timeline).not.toContainText('本轮分红');
+  await expect(timeline).not.toContainText('2026 年 1 月');
+  await timeline.getByRole('button', { name: '只看关键节点', exact: true }).click();
+  await expect(timeline.getByRole('listitem')).toHaveCount(4);
+
+  await timeline.getByRole('button', { name: '2026 年 1 月', exact: true }).click();
+  await expect(timeline.getByRole('listitem')).toHaveCount(2);
+  await expect(timeline).not.toContainText('本轮买入');
+  await timeline.getByRole('button', { name: '2026 年 1 月', exact: true }).click();
+  await expect(timeline.getByRole('listitem')).toHaveCount(4);
+
   await page.setViewportSize({ width: 375, height: 812 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
 });
@@ -1311,6 +1325,27 @@ test('event log filters fees, shows the amount, and explains audit retention on 
   await expect(page.locator('.alert.success')).toContainText('原始记录保留在数据库中');
   const call = await page.evaluate(() => (window as any).testCalls.find((item: any) => item.command === 'delete_event'));
   expect(call.args.eventId).toBe('fee-ev');
+});
+
+test('event log paginates long histories and resets after filtering', async ({ page }) => {
+  await setup(page);
+  await page.evaluate(() => {
+    (window as any).testManyEvents = Array.from({ length: 120 }, (_, index) => ({
+      id: `many-${index}`, date: '2026-01-01', kind: 'dividend', symbol: 'TEST', qty: 100, price: 1, fees: 0, amount: 0, note: `第 ${index} 笔`, expiry: null, strike: null, right: null, multiplier: null, splitNumerator: null, splitDenominator: null, splitCashInLieu: null, cashFlow: 100,
+    }));
+  });
+  await page.getByRole('button', { name: '刷新账本', exact: true }).click();
+  await page.getByRole('button', { name: '收租台账', exact: true }).click();
+  await page.getByRole('button', { name: '交易记录', exact: true }).click();
+  await expect(page.getByText('第 1 / 3 页 · 共 120 笔')).toBeVisible();
+  await expect(page.locator('tbody tr')).toHaveCount(50);
+  await expect(page.getByRole('row').filter({ hasText: '第 119 笔' })).toBeVisible();
+  await page.getByRole('button', { name: '下一页', exact: true }).click();
+  await expect(page.getByText('第 2 / 3 页 · 共 120 笔')).toBeVisible();
+  await expect(page.getByRole('row').filter({ hasText: '第 69 笔' })).toBeVisible();
+  await page.getByLabel('事件标的筛选').fill('NONE');
+  await expect(page.getByText('没有符合筛选条件的事件。')).toBeVisible();
+  await expect(page.getByRole('button', { name: '下一页', exact: true })).toHaveCount(0);
 });
 
 test('event log can edit an existing record and cancel back to the list', async ({ page }) => {

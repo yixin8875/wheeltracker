@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { DownloadIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -9,6 +9,7 @@ import type { EventRow } from './types';
 
 const KINDS = ['option_open_short', 'option_close', 'option_expire', 'option_assign', 'shares_buy', 'shares_sell', 'dividend', 'fee', 'interest', 'adjustment', 'cash_deposit', 'cash_withdrawal', 'stock_split'];
 const CASH_KINDS = new Set(['cash_deposit', 'cash_withdrawal']);
+const PAGE_SIZE = 50;
 
 function quantityLabel(event: EventRow) {
   if (event.kind === 'stock_split') return `${event.splitNumerator} : ${event.splitDenominator}`;
@@ -39,12 +40,21 @@ export function EventLog({ events, onUndo, onEdit }: { events: EventRow[]; onUnd
   const [kind, setKind] = useState('');
   const [from, setFrom] = useState('');
   const [until, setUntil] = useState('');
+  const [page, setPage] = useState(1);
   const filtered = events.filter(event =>
     event.symbol.includes(symbol.trim().toUpperCase())
     && (!kind || event.kind === kind)
     && (!from || event.date >= from)
     && (!until || event.date <= until)
   );
+  const ordered = [...filtered].reverse();
+  const totalPages = Math.max(1, Math.ceil(ordered.length / PAGE_SIZE));
+  const currentPage = Math.min(page, totalPages);
+  const pageRows = ordered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+
+  useEffect(() => {
+    if (page > totalPages) setPage(totalPages);
+  }, [page, totalPages]);
 
   function exportRows() {
     downloadCsv('wheel-events.csv', [
@@ -69,22 +79,22 @@ export function EventLog({ events, onUndo, onEdit }: { events: EventRow[]; onUnd
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <label className="grid gap-1.5 text-xs text-muted-foreground">
           标的
-          <Input aria-label="事件标的筛选" placeholder="全部标的" value={symbol} onChange={event => setSymbol(event.target.value)} />
+          <Input aria-label="事件标的筛选" placeholder="全部标的" value={symbol} onChange={event => { setSymbol(event.target.value); setPage(1); }} />
         </label>
         <label className="grid gap-1.5 text-xs text-muted-foreground">
           类型
-          <NativeSelect aria-label="事件类型筛选" value={kind} onChange={event => setKind(event.target.value)}>
+          <NativeSelect aria-label="事件类型筛选" value={kind} onChange={event => { setKind(event.target.value); setPage(1); }}>
             <option value="">全部类型</option>
             {KINDS.map(value => <option key={value} value={value}>{labels[value] ?? value}</option>)}
           </NativeSelect>
         </label>
         <label className="grid gap-1.5 text-xs text-muted-foreground">
           日期自
-          <Input aria-label="事件起始日期" type="date" value={from} onChange={event => setFrom(event.target.value)} />
+          <Input aria-label="事件起始日期" type="date" value={from} onChange={event => { setFrom(event.target.value); setPage(1); }} />
         </label>
         <label className="grid gap-1.5 text-xs text-muted-foreground">
           至
-          <Input aria-label="事件结束日期" type="date" value={until} onChange={event => setUntil(event.target.value)} />
+          <Input aria-label="事件结束日期" type="date" value={until} onChange={event => { setUntil(event.target.value); setPage(1); }} />
         </label>
       </div>
 
@@ -104,7 +114,7 @@ export function EventLog({ events, onUndo, onEdit }: { events: EventRow[]; onUnd
             </TableRow>
           </TableHeader>
           <TableBody>
-            {[...filtered].reverse().map(event => (
+            {pageRows.map(event => (
               <TableRow key={event.id}>
                 <TableCell>{event.date}</TableCell>
                 <TableCell>{labels[event.kind] ?? event.kind}</TableCell>
@@ -125,6 +135,16 @@ export function EventLog({ events, onUndo, onEdit }: { events: EventRow[]; onUnd
           </TableBody>
         </Table>
       </div>
+
+      {filtered.length > PAGE_SIZE && (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-xs text-muted-foreground">第 {currentPage} / {totalPages} 页 · 共 {filtered.length} 笔</p>
+          <div className="flex items-center gap-1.5">
+            <Button variant="outline" size="xs" disabled={currentPage === 1} onClick={() => setPage(currentPage - 1)}>上一页</Button>
+            <Button variant="outline" size="xs" disabled={currentPage === totalPages} onClick={() => setPage(currentPage + 1)}>下一页</Button>
+          </div>
+        </div>
+      )}
 
       {!filtered.length && <p className="text-sm text-muted-foreground">{events.length ? '没有符合筛选条件的事件。' : '暂无交易记录。'}</p>}
       <p className="footnote text-xs leading-relaxed text-muted-foreground">

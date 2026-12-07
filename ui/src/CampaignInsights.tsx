@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Undo2 } from 'lucide-react';
+import { ChevronDown, ListFilter, Undo2 } from 'lucide-react';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -67,6 +67,8 @@ const DEFAULT_TIMELINE_META: TimelineMeta = {
   tag: '',
 };
 
+const KEY_EVENT_KINDS = new Set(['option_open_short', 'option_close', 'option_assign', 'shares_sell']);
+
 function cashText(value: number | undefined) {
   if (value == null || Math.abs(value) < 0.005) return '—';
   return signedMoney(value).replace(/^-\$/, '−$');
@@ -109,10 +111,22 @@ function monthGroups(events: EventRow[]) {
 }
 
 export function CampaignTimeline({ events, campaignStatus, onUndo }: { events: EventRow[]; campaignStatus?: string; onUndo?: (id: string) => void }) {
-  const groups = monthGroups(events);
+  const [keyOnly, setKeyOnly] = useState(false);
+  const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
+  const visibleEvents = keyOnly ? events.filter(event => KEY_EVENT_KINDS.has(event.kind)) : events;
+  const groups = monthGroups(visibleEvents);
   const settleId = campaignStatus === 'closed'
     ? [...events].reverse().find(event => event.kind === 'shares_sell')?.id
     : undefined;
+
+  function toggleMonth(month: string) {
+    setCollapsed(current => {
+      const next = new Set(current);
+      if (next.has(month)) next.delete(month); else next.add(month);
+      return next;
+    });
+  }
+
   return (
     <Card render={<section />}>
       <CardHeader>
@@ -128,71 +142,98 @@ export function CampaignTimeline({ events, campaignStatus, onUndo }: { events: E
             </EmptyHeader>
           </Empty>
         ) : (
-          <div className="event-timeline">
-            {groups.map((group, groupIndex) => (
-              <section key={group.key} className={groupIndex > 0 ? 'mt-5' : undefined} aria-label={`${group.label}事件`}>
-                <header className="timeline-month-header">
-                  <strong>{group.label}</strong>
-                  <span className="num">{group.events.length} 笔</span>
-                </header>
-                <ol className="timeline-list">
-                  {group.events.map((event, index) => {
-                    const meta = TIMELINE_META[event.kind] ?? DEFAULT_TIMELINE_META;
-                    const isKey = event.kind === 'option_assign' || event.id === settleId;
-                    const amount = cashText(event.cashFlow);
-                    const tone = event.cashFlow == null || Math.abs(event.cashFlow) < 0.005
-                      ? 'text-muted-foreground'
-                      : event.cashFlow > 0 ? 'text-banked' : 'text-foreground';
-                    const showDate = index === 0 || group.events[index - 1].date !== event.date;
-                    const detailText = eventDetail(event);
-                    return (
-                      <li key={event.id} className={cn('timeline-item group', isKey && 'is-key')}>
-                        {showDate ? (
-                          <time dateTime={event.date} className="num pt-0.5 text-xs text-muted-foreground">{event.date.slice(5)}</time>
-                        ) : (
-                          <>
-                            <span aria-hidden="true" className="pt-0.5 text-center text-xs text-muted-foreground/40">·</span>
-                            <time dateTime={event.date} className="sr-only">{event.date}</time>
-                          </>
-                        )}
-                        <span className="timeline-rail" aria-hidden="true">
-                          <span className={cn('timeline-node', meta.node)} />
-                        </span>
-                        <div className="timeline-event min-w-0">
-                          <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                            <strong className="text-sm font-medium">{labels[event.kind] ?? event.kind}</strong>
-                            <span className="min-w-0 truncate text-sm text-muted-foreground">{eventSubject(event)}</span>
-                            {event.kind === 'option_assign' && <Badge variant="warning" size="sm">关键节点</Badge>}
-                            {event.id === settleId && event.kind !== 'option_assign' && <Badge variant="secondary" size="sm">结算</Badge>}
-                          </div>
-                          {detailText && <p className="mt-0.5 text-xs text-muted-foreground">{detailText}</p>}
-                          {event.note && <p className="timeline-note mt-0.5 text-xs text-muted-foreground">{event.note}</p>}
-                        </div>
-                        <div className="flex flex-col items-end gap-0.5 pt-0.5 text-right">
-                          <span className={cn('num text-sm font-medium', tone)}>{amount}</span>
-                          <span className="text-[11px] leading-none text-muted-foreground">{meta.tag}</span>
-                        </div>
-                        <div className="flex justify-end pt-0.5">
-                          {onUndo && (
-                            <Button
-                              variant="ghost"
-                              size="icon-xs"
-                              className="timeline-undo opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
-                              aria-label="撤销"
-                              title="撤销"
-                              onClick={() => onUndo(event.id)}
-                            >
-                              <Undo2 />
-                            </Button>
-                          )}
-                        </div>
-                      </li>
-                    );
-                  })}
-                </ol>
-              </section>
-            ))}
-          </div>
+          <>
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <Button variant={keyOnly ? 'secondary' : 'outline'} size="xs" aria-pressed={keyOnly} onClick={() => setKeyOnly(value => !value)}>
+                <ListFilter />
+                只看关键节点
+              </Button>
+              {keyOnly && <span className="text-xs text-muted-foreground">{visibleEvents.length} / {events.length} 笔</span>}
+            </div>
+            {!groups.length ? (
+              <p className="text-sm text-muted-foreground">本轮没有卖出开仓、平仓、指派或卖出股票事件。关闭筛选可查看全部 {events.length} 笔。</p>
+            ) : (
+              <div className="event-timeline">
+                {groups.map((group, groupIndex) => {
+                  const isCollapsed = collapsed.has(group.key);
+                  return (
+                    <section key={group.key} className={groupIndex > 0 ? 'mt-5' : undefined} aria-label={`${group.label}事件`}>
+                      <header className="timeline-month-header">
+                        <button
+                          type="button"
+                          className="inline-flex items-center gap-1 rounded-sm outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-card"
+                          aria-expanded={!isCollapsed}
+                          aria-controls={`timeline-month-${group.key}`}
+                          onClick={() => toggleMonth(group.key)}
+                        >
+                          <ChevronDown className={cn('size-3.5 shrink-0 transition-transform', isCollapsed && '-rotate-90')} aria-hidden="true" />
+                          <strong>{group.label}</strong>
+                        </button>
+                        <span className="num">{group.events.length} 笔</span>
+                      </header>
+                      {!isCollapsed && (
+                        <ol id={`timeline-month-${group.key}`} className="timeline-list">
+                          {group.events.map((event, index) => {
+                            const meta = TIMELINE_META[event.kind] ?? DEFAULT_TIMELINE_META;
+                            const isKey = event.kind === 'option_assign' || event.id === settleId;
+                            const amount = cashText(event.cashFlow);
+                            const tone = event.cashFlow == null || Math.abs(event.cashFlow) < 0.005
+                              ? 'text-muted-foreground'
+                              : event.cashFlow > 0 ? 'text-banked' : 'text-foreground';
+                            const showDate = index === 0 || group.events[index - 1].date !== event.date;
+                            const detailText = eventDetail(event);
+                            return (
+                              <li key={event.id} className={cn('timeline-item group', isKey && 'is-key')}>
+                                {showDate ? (
+                                  <time dateTime={event.date} className="num pt-0.5 text-xs text-muted-foreground">{event.date.slice(5)}</time>
+                                ) : (
+                                  <>
+                                    <span aria-hidden="true" className="pt-0.5 text-center text-xs text-muted-foreground/40">·</span>
+                                    <time dateTime={event.date} className="sr-only">{event.date}</time>
+                                  </>
+                                )}
+                                <span className="timeline-rail" aria-hidden="true">
+                                  <span className={cn('timeline-node', meta.node)} />
+                                </span>
+                                <div className="timeline-event min-w-0">
+                                  <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                                    <strong className="text-sm font-medium">{labels[event.kind] ?? event.kind}</strong>
+                                    <span className="min-w-0 truncate text-sm text-muted-foreground">{eventSubject(event)}</span>
+                                    {event.kind === 'option_assign' && <Badge variant="warning" size="sm">关键节点</Badge>}
+                                    {event.id === settleId && event.kind !== 'option_assign' && <Badge variant="secondary" size="sm">结算</Badge>}
+                                  </div>
+                                  {detailText && <p className="mt-0.5 text-xs text-muted-foreground">{detailText}</p>}
+                                  {event.note && <p className="timeline-note mt-0.5 text-xs text-muted-foreground">{event.note}</p>}
+                                </div>
+                                <div className="flex flex-col items-end gap-0.5 pt-0.5 text-right">
+                                  <span className={cn('num text-sm font-medium', tone)}>{amount}</span>
+                                  <span className="text-[11px] leading-none text-muted-foreground">{meta.tag}</span>
+                                </div>
+                                <div className="flex justify-end pt-0.5">
+                                  {onUndo && (
+                                    <Button
+                                      variant="ghost"
+                                      size="icon-xs"
+                                      className="timeline-undo opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
+                                      aria-label="撤销"
+                                      title="撤销"
+                                      onClick={() => onUndo(event.id)}
+                                    >
+                                      <Undo2 />
+                                    </Button>
+                                  )}
+                                </div>
+                              </li>
+                            );
+                          })}
+                        </ol>
+                      )}
+                    </section>
+                  );
+                })}
+              </div>
+            )}
+          </>
         )}
       </CardPanel>
     </Card>
