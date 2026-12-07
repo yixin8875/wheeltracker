@@ -882,7 +882,7 @@ test('campaign comparison reports exact days, return and peak capital', async ({
   await setup(page);
   await page.locator('nav').getByRole('button', { name: '报告', exact: true }).click();
   await page.getByRole('button', { name: '战役对比', exact: true }).click();
-  await page.getByRole('button', { name: '查看数据', exact: true }).click();
+  await expect(page.getByText('目前只有 1 个可比较战役')).toBeVisible();
   const row = page.getByRole('row').filter({ hasText: 'TEST' }).first();
   await expect(row).toContainText('305');
   await expect(row).toContainText('$300.00');

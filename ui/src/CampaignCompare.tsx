@@ -4,6 +4,7 @@ import { ScatterChart } from 'echarts/charts';
 import { GridComponent, LegendComponent, TooltipComponent } from 'echarts/components';
 import { CanvasRenderer } from 'echarts/renderers';
 import { ScatterChartIcon, TriangleAlert } from 'lucide-react';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardDescription, CardHeader, CardPanel, CardTitle } from '@/components/ui/card';
@@ -70,11 +71,14 @@ export function CampaignCompare({ campaigns, entries, asOf }: { campaigns: Campa
   const dark = useIsDark();
   const palette = useMemo(() => chartPalette(dark), [dark]);
   const comparisons = useMemo(() => campaigns.map(campaign => comparisonFor(campaign, entries, asOf)), [campaigns, entries, asOf]);
+  const comparable = comparisons.filter(item => item.returnPct != null);
+  const insufficient = comparable.length < 2;
+  const showTable = table || (campaigns.length > 0 && insufficient);
   const symbols = useMemo(() => [...new Set(campaigns.map(campaign => campaign.symbol))].sort(), [campaigns]);
   const colors = useMemo(() => new Map(symbols.map((symbol, index) => [symbol, palette.series[index % palette.series.length]])), [symbols, palette]);
 
   useEffect(() => {
-    if (!element.current || table || !comparisons.length) return;
+    if (!element.current || showTable || !comparisons.length) return;
     const chart = echarts.init(element.current);
     const series = symbols.map(symbol => {
       const color = colors.get(symbol) ?? palette.series[0];
@@ -137,23 +141,30 @@ export function CampaignCompare({ campaigns, entries, asOf }: { campaigns: Campa
     });
     const observer = new ResizeObserver(() => chart.resize()); observer.observe(element.current);
     return () => { observer.disconnect(); chart.dispose(); };
-  }, [comparisons, symbols, colors, table, palette]);
+  }, [comparisons, symbols, colors, showTable, palette]);
 
   return (
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2 text-base"><ScatterChartIcon className="size-4 text-muted-foreground" />战役对比</CardTitle>
-        <CardDescription>{campaigns.length} 个战役 · 按标的着色</CardDescription>
+        <CardDescription>{campaigns.length} 个战役 · {insufficient && campaigns.length > 0 ? '数据不足，先看明细' : '按标的着色'}</CardDescription>
       </CardHeader>
       <CardPanel className="space-y-3">
         <div className="flex flex-wrap items-center justify-end gap-3">
-          <span className="compare-legend-note text-xs text-muted-foreground">空心为进行中 · 实心为已结束</span>
-          <Button variant="outline" size="sm" onClick={() => setTable(!table)}>{table ? '查看图表' : '查看数据'}</Button>
+          <span className="compare-legend-note text-xs text-muted-foreground">
+            {insufficient && campaigns.length > 0 ? '至少 2 个有投入资本的战役才能看出分布' : '空心为进行中 · 实心为已结束'}
+          </span>
+          {!insufficient && <Button variant="outline" size="sm" onClick={() => setTable(!table)}>{table ? '查看图表' : '查看数据'}</Button>}
         </div>
+        {insufficient && campaigns.length > 0 && (
+          <Alert variant="info">
+            <AlertDescription>目前只有 {comparable.length} 个可比较战役。下面是精确数据；记录更多战役后会自动显示散点对比。</AlertDescription>
+          </Alert>
+        )}
         <p className="compare-note text-xs leading-relaxed text-muted-foreground">横轴为持续天数，纵轴为已实现收益 ÷ 峰值投入。峰值投入按每日未平仓 Put 占用资金加当日持股的纯股票成本取最大值；进行中战役的已实现收益不含未平仓权利金与股票浮盈亏。</p>
         {!campaigns.length ? (
           <p className="text-sm text-muted-foreground">记录第一笔卖 Put 或股票买入后，这里会显示历次战役的收益对比。</p>
-        ) : table ? (
+        ) : showTable ? (
           <div key="compare-data" className="overflow-hidden rounded-xl border">
             <Table>
               <TableHeader>

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import * as echarts from 'echarts/core';
 import { BarChart, LineChart } from 'echarts/charts';
 import { GridComponent, LegendComponent, TooltipComponent } from 'echarts/components';
@@ -19,10 +19,11 @@ echarts.use([BarChart, LineChart, GridComponent, TooltipComponent, LegendCompone
 
 const FONT = 'Inter, "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", sans-serif';
 
-export function AnnualReportPage({ report, accounts, scope = 'account' }: {
+export function AnnualReportPage({ report, accounts, scope = 'account', scopeControl }: {
   report: AnnualReport | null;
   accounts?: AccountReport[];
   scope?: 'account' | 'all';
+  scopeControl?: ReactNode;
 }) {
   const years = useMemo(() => [...(report?.availableYears ?? [])].sort((left, right) => right - left), [report]);
   const [year, setYear] = useState<number | null>(null);
@@ -120,6 +121,7 @@ export function AnnualReportPage({ report, accounts, scope = 'account' }: {
           口径：仅已实现 · 净收租按平仓日 · 股票盈亏按卖出 / 指派日 · 分红、费用与调整按事件日 · 入金 / 出金不计入收益
         </p>
         <div className="flex flex-wrap items-center justify-end gap-2">
+          {scopeControl}
           <label className="flex items-center gap-2 text-xs text-muted-foreground">
             年份
             <NativeSelect aria-label="选择年份" className="w-28 shrink-0" value={year ?? ''} disabled={!years.length} onChange={event => setYear(Number(event.target.value))}>

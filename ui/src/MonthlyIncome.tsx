@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import * as echarts from 'echarts/core';
 import { BarChart, LineChart } from 'echarts/charts';
 import { GridComponent, LegendComponent, TooltipComponent } from 'echarts/components';
@@ -18,10 +18,11 @@ echarts.use([BarChart, LineChart, GridComponent, TooltipComponent, LegendCompone
 
 const FONT = 'Inter, "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", sans-serif';
 
-export function MonthlyIncomeReport({ report, accounts, scope = 'account' }: {
+export function MonthlyIncomeReport({ report, accounts, scope = 'account', scopeControl }: {
   report: MonthlyIncome | null;
   accounts?: AccountReport[];
   scope?: 'account' | 'all';
+  scopeControl?: ReactNode;
 }) {
   const element = useRef<HTMLDivElement>(null);
   const dark = useIsDark();
@@ -134,6 +135,7 @@ export function MonthlyIncomeReport({ report, accounts, scope = 'account' }: {
           口径：仅已实现 · 期权净收租按平仓日 · 分红、费用与调整按事件日 · 入金 / 出金不计入收益
         </p>
         <div className="flex flex-wrap items-center justify-end gap-2">
+          {scopeControl}
           <label className="flex items-center gap-2 text-xs text-muted-foreground">
             年份
             <NativeSelect aria-label="选择年份" className="w-32 shrink-0" value={year} onChange={event => setYear(event.target.value)}>

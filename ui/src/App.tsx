@@ -492,6 +492,17 @@ export default function App() {
   const title = page === 'detail'
     ? detail?.campaign.symbol ?? '战役详情'
     : page === 'entry' && editingId ? '修改交易' : PAGE_TITLES[page];
+  const reportScopeControl = (
+    <div className="flex items-center gap-2">
+      <span className="text-xs text-muted-foreground">范围</span>
+      <ViewSwitch
+        label="报告范围"
+        value={reportScope}
+        onChange={setReportScope}
+        options={[{ value: 'account', label: '当前账户' }, { value: 'all', label: '全部账户' }]}
+      />
+    </div>
+  );
   return (
     <UpdateProvider>
       <ToastProvider position="bottom-right">
@@ -575,9 +586,9 @@ export default function App() {
               <Updater />
               {error && (
                 <Alert variant="error" className="alert error">
-                  <AlertDescription className="flex flex-row flex-wrap items-center justify-between gap-3">
+                  <AlertDescription className="flex flex-col items-start gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-3">
                     <span>{error}</span>
-                    <Button size="xs" variant="outline" onClick={() => setError('')}>关闭</Button>
+                    <Button size="xs" variant="outline" className="shrink-0" onClick={() => setError('')}>关闭</Button>
                   </AlertDescription>
                 </Alert>
               )}
@@ -601,9 +612,9 @@ export default function App() {
               {busy && !data && <p role="status" className="text-sm text-muted-foreground">正在读取本地账本…</p>}
               {unavailable && !busy && (
                 <Alert variant="warning" role="status">
-                  <AlertDescription className="flex flex-row flex-wrap items-center justify-between gap-3">
+                  <AlertDescription className="flex flex-col items-start gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-3">
                     <span>账本尚未刷新，财务数据暂不可用。</span>
-                    <Button size="xs" variant="outline" onClick={() => void reload()}>重试读取账本</Button>
+                    <Button size="xs" variant="outline" className="shrink-0" onClick={() => void reload()}>重试读取账本</Button>
                   </AlertDescription>
                 </Alert>
               )}
@@ -628,9 +639,9 @@ export default function App() {
                       {!desktop && <p className="text-sm text-muted-foreground">浏览器预览不读取本地账本，请在桌面应用查看账户总览。</p>}
                       {overviewError && (
                         <Alert variant="error">
-                          <AlertDescription className="flex flex-row flex-wrap items-center justify-between gap-3">
+                          <AlertDescription className="flex flex-col items-start gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-3">
                             <span>账户总览读取失败：{overviewError}</span>
-                            <Button size="xs" variant="outline" onClick={() => void loadOverview()}>重试</Button>
+                            <Button size="xs" variant="outline" className="shrink-0" onClick={() => void loadOverview()}>重试</Button>
                           </AlertDescription>
                         </Alert>
                       )}
@@ -643,9 +654,9 @@ export default function App() {
                       {!desktop && <p className="text-sm text-muted-foreground">浏览器预览不读取本地账本，请在桌面应用查看跨账户持仓。</p>}
                       {holdingsError && (
                         <Alert variant="error">
-                          <AlertDescription className="flex flex-row flex-wrap items-center justify-between gap-3">
+                          <AlertDescription className="flex flex-col items-start gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-3">
                             <span>跨账户持仓读取失败：{holdingsError}</span>
-                            <Button size="xs" variant="outline" onClick={() => void loadHoldings()}>重试</Button>
+                            <Button size="xs" variant="outline" className="shrink-0" onClick={() => void loadHoldings()}>重试</Button>
                           </AlertDescription>
                         </Alert>
                       )}
@@ -660,12 +671,12 @@ export default function App() {
                 <>
                   {overdueCount > 0 && (
                     <Alert variant="error" role="alert">
-                      <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
+                      <AlertDescription className="flex flex-col items-start gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-3">
                         <span className="flex items-center gap-2">
                           <TriangleAlert className="size-4" />
                           {overdueCount} 个合约已过到期日，请核对后标记作废或指派。
                         </span>
-                        <Button size="xs" variant="outline" onClick={() => setPage('expiry')}>去处理</Button>
+                        <Button size="xs" variant="outline" className="shrink-0" onClick={() => setPage('expiry')}>去处理</Button>
                       </AlertDescription>
                     </Alert>
                   )}
@@ -777,20 +788,12 @@ export default function App() {
 
               {page === 'reports' && !unavailable && (
                 <>
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <ViewSwitch
-                      label="报告范围"
-                      value={reportScope}
-                      onChange={setReportScope}
-                      options={[{ value: 'account', label: '当前账户' }, { value: 'all', label: '全部账户' }]}
-                    />
-                    <ViewSwitch
-                      label="报告分类"
-                      value={reportTab}
-                      onChange={setReportTab}
-                      options={[{ value: 'income', label: '收租月报' }, { value: 'annual', label: '年度报表' }, { value: 'compare', label: '战役对比' }]}
-                    />
-                  </div>
+                  <ViewSwitch
+                    label="报告分类"
+                    value={reportTab}
+                    onChange={setReportTab}
+                    options={[{ value: 'income', label: '收租月报' }, { value: 'annual', label: '年度报表' }, { value: 'compare', label: '战役对比' }]}
+                  />
                   {reportScope === 'all' && allReportsError && (
                     <Alert variant="error">
                       <AlertDescription>全部账户汇总读取失败：{allReportsError}</AlertDescription>
@@ -802,6 +805,7 @@ export default function App() {
                       report={reportScope === 'all' ? allReports?.monthly ?? null : income}
                       accounts={reportScope === 'all' ? allReports?.accounts : undefined}
                       scope={reportScope}
+                      scopeControl={reportScopeControl}
                     />
                   )}
                   {reportTab === 'annual' && (
@@ -809,6 +813,7 @@ export default function App() {
                       report={reportScope === 'all' ? allReports?.annual ?? null : annual}
                       accounts={reportScope === 'all' ? allReports?.accounts : undefined}
                       scope={reportScope}
+                      scopeControl={reportScopeControl}
                     />
                   )}
                   {reportTab === 'compare' && <CampaignCompare campaigns={data?.campaigns ?? []} entries={ledger?.entries ?? []} asOf={asOf} />}

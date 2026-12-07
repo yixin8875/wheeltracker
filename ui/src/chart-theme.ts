@@ -33,15 +33,15 @@ export function chartPalette(dark: boolean): ChartPalette {
       tooltipBorder: 'rgba(245, 245, 247, .16)',
       tooltipShadow: 'box-shadow: 0 8px 24px rgba(0,0,0,.45); border-radius: 10px;',
       dotBorder: '#2c2c2e',
-      bar: '#3f3f46',
-      barEmphasis: '#52525b',
+      bar: '#8e8e93',
+      barEmphasis: '#a1a1aa',
       series: ['#f5f5f7', '#d4d4d8', '#a1a1a6', '#fbbf24', '#2dd4bf', '#c4b5fd', '#fb923c', '#fb7185'],
       activeDot: '#2c2c2e',
       activeNote: '#fbbf24',
       callStrike: '#fbbf24',
       costA: '#a1a1aa',
       costB: '#fafafa',
-      costC: '#71717a',
+      costC: '#8e8e93',
     };
   }
   return {
@@ -54,14 +54,14 @@ export function chartPalette(dark: boolean): ChartPalette {
     tooltipBorder: 'rgba(29, 29, 31, .18)',
     tooltipShadow: 'box-shadow: 0 8px 24px rgba(29,29,31,.10); border-radius: 10px;',
     dotBorder: '#ffffff',
-    bar: '#e4e4e7',
-    barEmphasis: '#d4d4d8',
+    bar: '#8e8e93',
+    barEmphasis: '#6e6e73',
     series: ['#1d1d1f', '#52525b', '#71717a', '#a16207', '#0f766e', '#6d28d9', '#b45309', '#9f1239'],
     activeDot: '#ffffff',
     activeNote: '#a16207',
     callStrike: '#a16207',
-    costA: '#a1a1aa',
+    costA: '#8e8e93',
     costB: '#1d1d1f',
-    costC: '#d4d4d8',
+    costC: '#71717a',
   };
 }

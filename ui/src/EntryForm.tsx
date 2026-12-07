@@ -229,9 +229,9 @@ export function EntryForm({ initial, initialRoll, initialNext, eventId, onCancel
             {error && <Alert variant="error" className="alert error">保存失败：{error}</Alert>}
             {draftNotice && (
               <Alert variant="warning" role="status" className="alert warning">
-                <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
+                <AlertDescription className="flex flex-col items-start gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
                   <span>{draftNotice}</span>
-                  <Button type="button" size="xs" variant="outline" onClick={discardDraft}>放弃草稿</Button>
+                  <Button type="button" size="xs" variant="outline" className="shrink-0" onClick={discardDraft}>放弃草稿</Button>
                 </AlertDescription>
               </Alert>
             )}
