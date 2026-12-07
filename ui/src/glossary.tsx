@@ -2,6 +2,10 @@ import type { ReactNode } from 'react';
 
 /** One shared vocabulary for cost lines, income lines and report totals. */
 export const GLOSSARY = {
+  campaign: {
+    term: '战役',
+    definition: '同一标的从首次开仓到持股清空的一轮过程：卖 Put、可能被指派接股、再卖 Covered Call，直到持仓全部了结。',
+  },
   netPremium: {
     term: '净收租',
     definition: '已了结期权行的卖出权利金减去买入平仓成本，再扣开仓与平仓费用；未平仓权利金不计入。',

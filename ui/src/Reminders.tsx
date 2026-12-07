@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { CalendarClockIcon, ChevronRightIcon, TriangleAlertIcon } from 'lucide-react';
+import { CalendarClockIcon, ChevronRightIcon } from 'lucide-react';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardDescription, CardHeader, CardPanel, CardTitle } from '@/components/ui/card';
@@ -48,7 +48,6 @@ export function ReminderCard({ positions, leadDays, onOpenExpiry, onOpenCalendar
   positions: Position[]; leadDays: number; onOpenExpiry: () => void; onOpenCalendar: () => void; onOpenCampaign: (id: string) => void;
 }) {
   const reminders = reminderPositions(positions, leadDays);
-  const overdue = reminders.filter(position => position.daysLeft < 0).length;
   return (
     <Card className="reminder-card">
       <CardHeader>
@@ -61,7 +60,7 @@ export function ReminderCard({ positions, leadDays, onOpenExpiry, onOpenCalendar
           <Button variant="outline" size="sm" onClick={onOpenExpiry}>到期处理<ChevronRightIcon /></Button>
         </div>
         {!reminders.length ? (
-          <Empty>
+          <Empty className="py-4">
             <EmptyHeader>
               <EmptyTitle>未来 {leadDays} 天内没有到期合约</EmptyTitle>
               <EmptyDescription>有新开合约后，临近到期时会在这里提醒。</EmptyDescription>
@@ -69,12 +68,6 @@ export function ReminderCard({ positions, leadDays, onOpenExpiry, onOpenCalendar
           </Empty>
         ) : (
           <div className="reminder-list grid gap-2">
-            {overdue > 0 && (
-              <p className="reminder-summary negative flex items-center gap-2 text-sm text-destructive-foreground" role="alert">
-                <TriangleAlertIcon className="size-4" />
-                {overdue} 个合约已过到期日，请核对后标记作废或指派。
-              </p>
-            )}
             {reminders.slice(0, 5).map(position => {
               const severity = reminderSeverity(position.daysLeft, leadDays);
               return (

@@ -3,6 +3,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardDescription, CardHeader, CardPanel, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import { SegmentedControl, SegmentedControlItem } from '@/components/ui/segmented-control';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Textarea } from '@/components/ui/textarea';
 import { NativeSelect } from '@/components/native-select';
@@ -243,21 +244,18 @@ export function EntryForm({ initial, initialRoll, initialNext, eventId, onCancel
               </label>
             )}
 
-            <div className="segmented inline-flex w-fit flex-wrap items-center gap-0.5 rounded-lg border bg-muted/40 p-0.5" role="group" aria-label="交易类别">
+            <SegmentedControl aria-label="交易类别" className="flex-wrap">
               {MODES.map(item => (
-                <Button
+                <SegmentedControlItem
                   key={item.id}
-                  type="button"
                   size="sm"
-                  variant={mode === item.id ? 'outline' : 'ghost'}
                   aria-pressed={mode === item.id}
-                  className={mode === item.id ? 'font-medium shadow-xs' : undefined}
                   onClick={() => { if (mode !== item.id) update('kind', item.kinds[0]); }}
                 >
                   {item.label}
-                </Button>
+                </SegmentedControlItem>
               ))}
-            </div>
+            </SegmentedControl>
 
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               <Field label="交易类型">

@@ -319,7 +319,7 @@ export function WatchlistScan({ accountId, onEntry }: {
           )}
 
           {!symbols.length ? (
-            <Empty>
+            <Empty className="py-4 md:py-6">
               <EmptyHeader>
                 <EmptyMedia variant="icon"><RadarIcon /></EmptyMedia>
                 <EmptyTitle>观察名单为空</EmptyTitle>

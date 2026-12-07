@@ -3,7 +3,8 @@ import { ChevronDownIcon, ChevronRightIcon, RefreshCwIcon, ScanLineIcon, UploadI
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardDescription, CardHeader, CardPanel, CardTitle } from '@/components/ui/card';
+import { Card, CardAction, CardDescription, CardHeader, CardPanel, CardTitle } from '@/components/ui/card';
+import { SegmentedControl, SegmentedControlItem } from '@/components/ui/segmented-control';
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
 import { Input } from '@/components/ui/input';
 import { Spinner } from '@/components/ui/spinner';
@@ -314,26 +315,32 @@ export function CostReduction({ accountId, campaigns, positions, initialCampaign
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">筛选</CardTitle>
+          <CardTitle className="text-base">扫描条件</CardTitle>
           <CardDescription>预设只改变过滤与排序，没有综合评分</CardDescription>
+          <CardAction>
+            <div className="flex flex-col items-end gap-1">
+              <Button size="sm" disabled={!campaign || chainMissing || busy} onClick={() => void runScan()}>
+                {busy ? <Spinner className="size-4" /> : <ScanLineIcon />}
+                {busy ? '扫描中…' : '扫描'}
+              </Button>
+              {chainMissing && <span className="max-w-40 text-right text-xs leading-tight text-muted-foreground">先获取或导入期权链。</span>}
+            </div>
+          </CardAction>
         </CardHeader>
         <CardPanel className="space-y-3">
-          <div className="segmented flex w-fit flex-wrap items-center gap-0.5 rounded-lg bg-muted p-0.5" aria-label="扫描预设">
+          <SegmentedControl aria-label="扫描预设" className="flex-wrap">
             {presets.map(preset => (
-              <Button
+              <SegmentedControlItem
                 key={preset.id}
-                type="button"
                 size="sm"
-                variant={settings.preset === preset.id ? 'outline' : 'ghost'}
                 aria-pressed={settings.preset === preset.id}
-                className={settings.preset === preset.id ? 'font-medium shadow-xs' : undefined}
                 title={preset.note}
                 onClick={() => choosePreset(preset.id)}
               >
                 {preset.label}
-              </Button>
+              </SegmentedControlItem>
             ))}
-          </div>
+          </SegmentedControl>
           <p className="text-xs text-muted-foreground">{presets.find(preset => preset.id === settings.preset)?.note}</p>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             <Field label="到期最少（天）"><Input type="number" min={1} max={730} value={settings.dteMin} onChange={event => setSettings(current => ({ ...current, dteMin: Number(event.target.value) || 0 }))} /></Field>
@@ -364,13 +371,6 @@ export function CostReduction({ accountId, campaigns, positions, initialCampaign
               <input type="checkbox" className="mt-0.5 size-3.5 rounded border-input accent-primary" checked={settings.liquidityFilter} onChange={event => setSettings(current => ({ ...current, liquidityFilter: event.target.checked }))} />
               流动性过滤（OI ≥ {settings.minOpenInterest}，价差 ≤ {percent(settings.maxSpreadPct)}）
             </label>
-          </div>
-          <div className="flex flex-wrap items-center gap-3 border-t pt-3">
-            <Button disabled={!campaign || chainMissing || busy} onClick={() => void runScan()}>
-              {busy ? <Spinner className="size-4" /> : <ScanLineIcon />}
-              {busy ? '扫描中…' : '扫描'}
-            </Button>
-            {chainMissing && <span className="text-xs text-muted-foreground">先获取或导入期权链。</span>}
           </div>
         </CardPanel>
       </Card>

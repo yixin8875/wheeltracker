@@ -522,7 +522,7 @@ test('metadata read failure does not block refreshed accounting values', async (
   await expect(page.getByRole('alert')).toContainText('账本已更新，但应用信息读取失败');
   await page.getByRole('button', { name: '仪表盘', exact: true }).click();
   await expect(page.locator('.cost-focus').first()).toContainText('$147.00');
-  await expect(page.locator('.footnote').filter({ hasText: '当前分红计入' })).toBeVisible();
+  await expect(page.locator('.footnote').filter({ hasText: '分红计入' })).toBeVisible();
   await page.getByRole('button', { name: '查看战役' }).click();
   await expect(page.locator('.cost-focus').first()).toContainText('$147.00');
 });
@@ -546,7 +546,7 @@ test('financial read failure hides stale costs until retry succeeds', async ({ p
   await page.evaluate(() => { (window as any).testRejectDashboard = false; });
   await page.getByRole('button', { name: '重试读取账本', exact: true }).click();
   await expect(page.locator('.cost-focus').first()).toContainText('$147.00');
-  await expect(page.locator('.footnote').filter({ hasText: '当前分红计入' })).toBeVisible();
+  await expect(page.locator('.footnote').filter({ hasText: '分红计入' })).toBeVisible();
   await page.getByRole('button', { name: '查看战役' }).click();
   await expect(page.locator('.cost-focus').first()).toContainText('$147.00');
 });

@@ -48,7 +48,7 @@ export function TodoCard({ todos, onAction, onOpenExpiry }: {
       </CardHeader>
       <CardPanel className="space-y-2">
         {!items.length ? (
-          <Empty>
+          <Empty className="py-4">
             <EmptyHeader>
               <EmptyTitle>今天没有需要处理的合约</EmptyTitle>
               <EmptyDescription>临近到期、权利金收回、深度实值、现金不足或股价跌破成本时会出现在这里。</EmptyDescription>

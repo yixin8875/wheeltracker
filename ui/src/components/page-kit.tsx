@@ -77,7 +77,7 @@ export function Stat({
 }
 
 export function Footnote({ children }: { children: ReactNode }) {
-  return <p className="footnote text-muted-foreground max-w-[72ch] text-xs leading-relaxed">{children}</p>;
+  return <p className="footnote text-muted-foreground max-w-[72ch] text-pretty text-xs leading-relaxed">{children}</p>;
 }
 
 export function KeyValue({ label, value, hint }: { label: string; value: ReactNode; hint?: ReactNode }) {

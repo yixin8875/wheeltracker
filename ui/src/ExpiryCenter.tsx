@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { BellRingIcon, CalendarDaysIcon, TriangleAlertIcon } from 'lucide-react';
+import { BellRingIcon, CalendarDaysIcon } from 'lucide-react';
 import { Alert } from '@/components/ui/alert';
 import {
   AlertDialog,
@@ -249,12 +249,6 @@ export function ExpiryCenter({ positions, leadDays, asOf, accountId, onEntry, on
           {summary && (
             <Alert variant={summary.total ? 'success' : 'default'} role="status" className={summary.total ? 'positive' : ''}>
               已检查：已过期 {summary.overdue} · 今天 {summary.today} · 3 天内 {summary.critical} · 提醒期内 {summary.soon}。{summary.notified ? `已发送 ${summary.notified} 条新通知。` : summary.total ? '没有新的系统通知。' : '当前没有到期提醒。'}{summary.alerts ? `另有 ${summary.alerts} 条条件提醒${summary.alertNotified ? `，已发送 ${summary.alertNotified} 条` : ''}。` : ''}
-            </Alert>
-          )}
-          {overdue > 0 && (
-            <Alert variant="error" role="alert" className="expiry-alert">
-              <TriangleAlertIcon />
-              有 {overdue} 个合约已过到期日。请核对券商记录后作废、指派或平仓，不要让资金义务继续挂账。
             </Alert>
           )}
         </CardPanel>

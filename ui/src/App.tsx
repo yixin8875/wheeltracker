@@ -21,6 +21,7 @@ import { AppSidebar, type NavGroup } from '@/components/app-sidebar';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/native-select';
+import { SegmentedControl, SegmentedControlItem } from '@/components/ui/segmented-control';
 import { Footnote } from '@/components/page-kit';
 import { cn } from '@/lib/utils';
 import { MarketPage, usePortfolioQuotes, latestPrice, quoteTime } from './MarketData';
@@ -98,30 +99,6 @@ function campaignExpiry(campaign: Campaign) {
 }
 function campaignPnl(campaign: Campaign) {
   return campaign.realizedPnl ?? campaign.premiumRealized + campaign.sharePnl + campaign.dividends + campaign.adjustments;
-}
-
-function SummaryStrip({ data }: { data: Dashboard | null }) {
-  const items = [
-    { label: <GlossaryTerm id="premiumRealized" />, value: money(data?.summary.premiumRealized ?? 0), hint: '已经了结的期权净收入' },
-    { label: <GlossaryTerm id="premiumOpen" />, value: money(data?.summary.premiumOpen ?? 0), hint: `${data?.summary.openContracts ?? 0} 手合约仍待了结` },
-    { label: <GlossaryTerm id="collateral" />, value: money(data?.summary.collateral ?? 0), hint: '按行权价计算' },
-    {
-      label: '进行中的战役',
-      value: <>{data?.summary.activeCampaigns ?? 0}<span className="ml-1 text-xs font-normal text-muted-foreground">个</span></>,
-      hint: `持股共 ${data?.summary.sharesHeld ?? 0} 股`,
-    },
-  ];
-  return (
-    <div role="group" aria-label="账户摘要" className="grid gap-px overflow-hidden rounded-lg border bg-border sm:grid-cols-2 xl:grid-cols-4">
-      {items.map((item, index) => (
-        <div key={index} className="min-w-0 bg-card px-4 py-3">
-          <p className="text-xs text-muted-foreground">{item.label}</p>
-          <p className={cn('num mt-0.5 text-lg font-semibold tracking-tight', index === 0 && 'text-banked')}>{item.value}</p>
-          <p className="text-xs text-muted-foreground">{item.hint}</p>
-        </div>
-      ))}
-    </div>
-  );
 }
 
 /** Scroll edge for the toolbar's hairline: no border at rest, a Mac-like rule once content moves under it. */
@@ -682,8 +659,9 @@ export default function App() {
                   )}
                   <section className="space-y-4">
                     <div className="flex flex-wrap items-center justify-between gap-3">
-                      <h2 className="font-heading text-base font-semibold">
-                        我的战役 <span className="count text-sm font-normal text-muted-foreground">{campaigns.length}</span>
+                      <h2 className="font-heading flex items-center gap-1.5 text-base font-semibold">
+                        <GlossaryTerm id="campaign">我的战役</GlossaryTerm>
+                        <span className="count text-sm font-normal text-muted-foreground">{campaigns.length}</span>
                       </h2>
                       <div className="flex flex-wrap items-center gap-3">
                         <Input aria-label="筛选标的" placeholder="搜索标的…" className="w-56 shrink-0" value={symbol} onChange={e => setSymbol(e.target.value)} />
@@ -719,10 +697,9 @@ export default function App() {
                     )}
                   </section>
                   <Footnote>
-                    A 纯股票成本 · B 扣除已落袋净权利金 · C′ 再扣除未平仓净权利金。
-                    {settings?.includeDividendsInCost ? '当前分红计入 B/C′ 成本。' : '当前分红不摊薄成本。'}
+                    A 纯股票成本 · B 扣除已落袋权利金 · C′ 再扣除未平仓权利金。
+                    {settings?.includeDividendsInCost ? '分红计入 B/C′。' : '分红默认不摊薄成本。'}
                   </Footnote>
-                  <SummaryStrip data={data} />
                   {data && <AccountCashPanel summary={data.summary} onEntry={kind => startEntry({ kind })} onReconcile={() => setReconcileOpen(true)} />}
                   <TodoCard todos={todos} onAction={actOnTodo} onOpenExpiry={() => setPage('expiry')} />
                   <ReminderCard positions={positions} leadDays={leadDays} onOpenExpiry={() => setPage('expiry')} onOpenCalendar={() => setPage('calendar')} onOpenCampaign={openCampaign} />
@@ -1091,20 +1068,18 @@ function ViewSwitch<T extends string>({ value, options, onChange, label }: {
   label: string;
 }) {
   return (
-    <div role="group" aria-label={label} className="inline-flex w-fit flex-wrap gap-0.5 rounded-lg border bg-muted/40 p-0.5">
+    <SegmentedControl aria-label={label} className="flex-wrap">
       {options.map(option => (
-        <Button
+        <SegmentedControlItem
           key={option.value}
           size="sm"
-          variant={option.value === value ? 'outline' : 'ghost'}
           aria-pressed={option.value === value}
           onClick={() => onChange(option.value)}
-          className={option.value === value ? 'font-medium shadow-xs' : undefined}
         >
           {option.label}
-        </Button>
+        </SegmentedControlItem>
       ))}
-    </div>
+    </SegmentedControl>
   );
 }
 

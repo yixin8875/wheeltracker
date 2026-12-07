@@ -104,7 +104,7 @@ export function OnboardingGuide({ open, accountId, accountName, onDeposited, onF
             </div>
             <div className="flex items-start gap-3 rounded-lg border bg-muted/30 p-3">
               <ArrowRightIcon className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-              <div><p className="text-sm font-medium">3. 记第一笔交易</p><p className="text-xs text-muted-foreground">卖 Put 或买入股票后，系统会自动建立战役并追踪 A / B / C′ 成本。</p></div>
+              <div><p className="text-sm font-medium">3. 记第一笔交易</p><p className="text-xs text-muted-foreground">卖 Put 或买入股票后，系统会建立「战役」并追踪 A / B / C′ 成本。战役是同一标的从首次开仓到持股清空的一轮过程。</p></div>
             </div>
             <p className="text-xs text-muted-foreground">不想手动录入？可以创建一个带示例数据的演示账户先看看。</p>
           </div>
