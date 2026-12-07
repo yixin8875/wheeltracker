@@ -1,11 +1,13 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { Undo2 } from 'lucide-react';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardDescription, CardHeader, CardPanel, CardTitle } from '@/components/ui/card';
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
+import { cn } from '@/lib/utils';
 import type { AccountingSettings, CallScenario, EventRow } from './types';
-import { api, desktop, labels, money, pnlLabel } from './lib';
+import { api, desktop, labels, money, pnlLabel, signedMoney } from './lib';
 
 export function AccountingPreferences({ settings, onSaved }: { settings: AccountingSettings | null; onSaved: (settings: AccountingSettings) => Promise<void> | void }) {
   const [includeDividends, setIncludeDividends] = useState(settings?.includeDividendsInCost ?? false);
@@ -44,7 +46,73 @@ export function AccountingPreferences({ settings, onSaved }: { settings: Account
   );
 }
 
-export function CampaignTimeline({ events, onUndo }: { events: EventRow[]; onUndo?: (id: string) => void }) {
+type TimelineMeta = { node: string; tag: string };
+
+const TIMELINE_META: Record<string, TimelineMeta> = {
+  option_open_short: { node: 'size-2.5 rounded-full border-2 border-card bg-banked', tag: '收租' },
+  option_close: { node: 'size-2.5 rounded-full border-2 border-foreground bg-card', tag: '平仓' },
+  option_expire: { node: 'size-2.5 rounded-full border-2 border-banked/60 bg-card', tag: '落袋' },
+  option_assign: { node: 'size-3 rotate-45 rounded-[2px] border-2 border-card bg-warning', tag: '指派' },
+  shares_buy: { node: 'size-2.5 rounded-full border-2 border-foreground bg-card', tag: '建仓' },
+  shares_sell: { node: 'size-2.5 rounded-full border-2 border-card bg-banked', tag: '卖出' },
+  dividend: { node: 'size-2 rounded-full border-2 border-card bg-banked', tag: '分红' },
+  fee: { node: 'size-2 rounded-full border-2 border-card bg-muted-foreground/40', tag: '费用' },
+  adjustment: { node: 'size-2 rounded-full border-2 border-card bg-muted-foreground/40', tag: '调整' },
+  interest: { node: 'size-2 rounded-full border-2 border-card bg-muted-foreground/40', tag: '利息' },
+  stock_split: { node: 'size-2.5 rounded-full border-2 border-info bg-card', tag: '拆股' },
+};
+
+const DEFAULT_TIMELINE_META: TimelineMeta = {
+  node: 'size-2.5 rounded-full border-2 border-card bg-muted-foreground/40',
+  tag: '',
+};
+
+function cashText(value: number | undefined) {
+  if (value == null || Math.abs(value) < 0.005) return '—';
+  return signedMoney(value).replace(/^-\$/, '−$');
+}
+
+function eventSubject(event: EventRow) {
+  if (event.kind.startsWith('option_')) {
+    return `${event.symbol} ${event.expiry} ${event.strike}${event.right}`;
+  }
+  return event.symbol || '账户级';
+}
+
+function eventDetail(event: EventRow) {
+  if (event.kind === 'stock_split') {
+    return `${event.splitNumerator} : ${event.splitDenominator}${event.splitCashInLieu != null ? ` · 零股补偿 ${money(event.splitCashInLieu)}` : ''}`;
+  }
+  if (['fee', 'adjustment', 'interest'].includes(event.kind)) return '';
+  const option = event.kind.startsWith('option_');
+  const parts = [`${event.qty} ${option ? '手' : '股'}`];
+  if (['option_open_short', 'option_close', 'shares_buy', 'shares_sell', 'dividend'].includes(event.kind)) {
+    parts.push(`每股 ${money(event.price)}`);
+  }
+  if (event.fees > 0) parts.push(`费用 ${money(event.fees)}`);
+  return parts.join(' · ');
+}
+
+function monthGroups(events: EventRow[]) {
+  const groups: { key: string; label: string; events: EventRow[] }[] = [];
+  for (const event of events) {
+    const key = event.date.slice(0, 7);
+    let group = groups[groups.length - 1];
+    if (!group || group.key !== key) {
+      const [year, month] = key.split('-');
+      group = { key, label: `${year} 年 ${Number(month)} 月`, events: [] };
+      groups.push(group);
+    }
+    group.events.push(event);
+  }
+  return groups;
+}
+
+export function CampaignTimeline({ events, campaignStatus, onUndo }: { events: EventRow[]; campaignStatus?: string; onUndo?: (id: string) => void }) {
+  const groups = monthGroups(events);
+  const settleId = campaignStatus === 'closed'
+    ? [...events].reverse().find(event => event.kind === 'shares_sell')?.id
+    : undefined;
   return (
     <Card render={<section />}>
       <CardHeader>
@@ -60,31 +128,71 @@ export function CampaignTimeline({ events, onUndo }: { events: EventRow[]; onUnd
             </EmptyHeader>
           </Empty>
         ) : (
-          <ol className="event-timeline relative grid gap-4 border-s ps-5">
-            {events.map(event => {
-              const option = event.kind.startsWith('option_');
-              const split = event.kind === 'stock_split';
-              const priced = ['option_open_short', 'option_close', 'shares_buy', 'shares_sell', 'dividend'].includes(event.kind);
-              return (
-                <li key={event.id} className="relative">
-                  <span className="absolute -start-[1.4rem] top-1 size-2.5 rounded-full border border-background bg-border" aria-hidden="true" />
-                  <time dateTime={event.date} className="num block text-xs text-muted-foreground">{event.date}</time>
-                  <div className="timeline-event mt-0.5 grid gap-0.5">
-                    <strong className="text-sm font-medium">{labels[event.kind] ?? event.kind}</strong>
-                    <span className="text-sm">{event.symbol}{option && ` ${event.expiry} ${event.strike}${event.right}`}</span>
-                    <p className="text-xs text-muted-foreground">
-                      {split
-                        ? `${event.splitNumerator} : ${event.splitDenominator}${event.splitCashInLieu != null ? ` · 零股补偿 ${money(event.splitCashInLieu)}` : ''}`
-                        : ['fee', 'adjustment'].includes(event.kind) ? money(event.amount) : `${event.qty} ${option ? '手' : '股'}`}
-                      {priced && ` · 每股 ${money(event.price)}`}{event.fees > 0 && ` · 费用 ${money(event.fees)}`}
-                    </p>
-                    {event.note && <p className="timeline-note text-xs text-muted-foreground">{event.note}</p>}
-                    {onUndo && <Button variant="link" size="xs" className="timeline-undo w-fit" onClick={() => onUndo(event.id)}>撤销</Button>}
-                  </div>
-                </li>
-              );
-            })}
-          </ol>
+          <div className="event-timeline">
+            {groups.map((group, groupIndex) => (
+              <section key={group.key} className={groupIndex > 0 ? 'mt-5' : undefined} aria-label={`${group.label}事件`}>
+                <header className="timeline-month-header">
+                  <strong>{group.label}</strong>
+                  <span className="num">{group.events.length} 笔</span>
+                </header>
+                <ol className="timeline-list">
+                  {group.events.map((event, index) => {
+                    const meta = TIMELINE_META[event.kind] ?? DEFAULT_TIMELINE_META;
+                    const isKey = event.kind === 'option_assign' || event.id === settleId;
+                    const amount = cashText(event.cashFlow);
+                    const tone = event.cashFlow == null || Math.abs(event.cashFlow) < 0.005
+                      ? 'text-muted-foreground'
+                      : event.cashFlow > 0 ? 'text-banked' : 'text-foreground';
+                    const showDate = index === 0 || group.events[index - 1].date !== event.date;
+                    const detailText = eventDetail(event);
+                    return (
+                      <li key={event.id} className={cn('timeline-item group', isKey && 'is-key')}>
+                        {showDate ? (
+                          <time dateTime={event.date} className="num pt-0.5 text-xs text-muted-foreground">{event.date.slice(5)}</time>
+                        ) : (
+                          <>
+                            <span aria-hidden="true" className="pt-0.5 text-center text-xs text-muted-foreground/40">·</span>
+                            <time dateTime={event.date} className="sr-only">{event.date}</time>
+                          </>
+                        )}
+                        <span className="timeline-rail" aria-hidden="true">
+                          <span className={cn('timeline-node', meta.node)} />
+                        </span>
+                        <div className="timeline-event min-w-0">
+                          <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                            <strong className="text-sm font-medium">{labels[event.kind] ?? event.kind}</strong>
+                            <span className="min-w-0 truncate text-sm text-muted-foreground">{eventSubject(event)}</span>
+                            {event.kind === 'option_assign' && <Badge variant="warning" size="sm">关键节点</Badge>}
+                            {event.id === settleId && event.kind !== 'option_assign' && <Badge variant="secondary" size="sm">结算</Badge>}
+                          </div>
+                          {detailText && <p className="mt-0.5 text-xs text-muted-foreground">{detailText}</p>}
+                          {event.note && <p className="timeline-note mt-0.5 text-xs text-muted-foreground">{event.note}</p>}
+                        </div>
+                        <div className="flex flex-col items-end gap-0.5 pt-0.5 text-right">
+                          <span className={cn('num text-sm font-medium', tone)}>{amount}</span>
+                          <span className="text-[11px] leading-none text-muted-foreground">{meta.tag}</span>
+                        </div>
+                        <div className="flex justify-end pt-0.5">
+                          {onUndo && (
+                            <Button
+                              variant="ghost"
+                              size="icon-xs"
+                              className="timeline-undo opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
+                              aria-label="撤销"
+                              title="撤销"
+                              onClick={() => onUndo(event.id)}
+                            >
+                              <Undo2 />
+                            </Button>
+                          )}
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ol>
+              </section>
+            ))}
+          </div>
         )}
       </CardPanel>
     </Card>

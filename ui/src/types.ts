@@ -221,7 +221,7 @@ export interface QuoteRefresh { updated: Price[]; failed: { symbol: string; erro
 export interface Account { id: string; name: string; broker: string | null; currency: string; createdAt: string; archivedAt: string | null; eventCount: number }
 export interface AppInfo { version: string; dbPath: string }
 export interface NewEvent { date: string; kind: string; symbol: string; qty: number; price: number; fees: number; amount: number; expiry?: string; strike?: number; right?: string; multiplier?: number; splitNumerator?: number; splitDenominator?: number; splitCashInLieu?: number; note?: string; accountId?: string }
-export interface EventRow { id: string; date: string; kind: string; symbol: string; qty: number; price: number; fees: number; amount: number; note: string; expiry: string | null; strike: number | null; right: string | null; multiplier: number | null; splitNumerator: number | null; splitDenominator: number | null; splitCashInLieu: number | null }
+export interface EventRow { id: string; date: string; kind: string; symbol: string; qty: number; price: number; fees: number; amount: number; note: string; expiry: string | null; strike: number | null; right: string | null; multiplier: number | null; splitNumerator: number | null; splitDenominator: number | null; splitCashInLieu: number | null; cashFlow?: number }
 
 export type ImportField = 'date' | 'kind' | 'action' | 'symbol' | 'optionSymbol' | 'qty' | 'price' | 'fees' | 'amount' | 'expiry' | 'strike' | 'right' | 'multiplier' | 'note';
 export type ImportDelimiter = 'comma' | 'semicolon' | 'tab';

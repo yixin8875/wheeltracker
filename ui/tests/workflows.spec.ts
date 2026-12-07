@@ -23,11 +23,12 @@ async function setup(page: Page, options: { onboarding?: boolean } = {}) {
     });
     state.testCampaignBase = currentCampaign();
     const history = [
-      { id: 'buy', date: '2026-01-02', kind: 'shares_buy', symbol: 'TEST', qty: 100, price: 150, fees: 0, amount: 0, note: '本轮买入', expiry: null, strike: null, right: null, multiplier: null, splitNumerator: null, splitDenominator: null, splitCashInLieu: null },
-      { id: 'dividend', date: '2026-01-10', kind: 'dividend', symbol: 'TEST', qty: 100, price: 1, fees: 0, amount: 0, note: '本轮分红', expiry: null, strike: null, right: null, multiplier: null, splitNumerator: null, splitDenominator: null, splitCashInLieu: null },
-      { id: 'call', date: '2026-02-20', kind: 'option_open_short', symbol: 'TEST', qty: 1, price: 1, fees: 0, amount: 0, note: '本轮 Call', expiry: '2026-12-18', strike: 160, right: 'C', multiplier: 100, splitNumerator: null, splitDenominator: null, splitCashInLieu: null },
+      { id: 'buy', date: '2026-01-02', kind: 'shares_buy', symbol: 'TEST', qty: 100, price: 150, fees: 0, amount: 0, note: '本轮买入', expiry: null, strike: null, right: null, multiplier: null, splitNumerator: null, splitDenominator: null, splitCashInLieu: null, cashFlow: -15000 },
+      { id: 'dividend', date: '2026-01-10', kind: 'dividend', symbol: 'TEST', qty: 100, price: 1, fees: 0, amount: 0, note: '本轮分红', expiry: null, strike: null, right: null, multiplier: null, splitNumerator: null, splitDenominator: null, splitCashInLieu: null, cashFlow: 100 },
+      { id: 'call', date: '2026-02-20', kind: 'option_open_short', symbol: 'TEST', qty: 1, price: 1, fees: 0, amount: 0, note: '本轮 Call', expiry: '2026-12-18', strike: 160, right: 'C', multiplier: 100, splitNumerator: null, splitDenominator: null, splitCashInLieu: null, cashFlow: 100 },
     ];
-    const splitEvent = { id: 'split', date: '2026-03-01', kind: 'stock_split', symbol: 'TEST', qty: 0, price: 0, fees: 0, amount: 0, note: '本轮拆股', expiry: null, strike: null, right: null, multiplier: null, splitNumerator: 2, splitDenominator: 1, splitCashInLieu: 3.25 };
+    const splitEvent = { id: 'split', date: '2026-03-01', kind: 'stock_split', symbol: 'TEST', qty: 0, price: 0, fees: 0, amount: 0, note: '本轮拆股', expiry: null, strike: null, right: null, multiplier: null, splitNumerator: 2, splitDenominator: 1, splitCashInLieu: 3.25, cashFlow: 3.25 };
+    const assignEvent = { id: 'assign', date: '2026-02-21', kind: 'option_assign', symbol: 'TEST', qty: 1, price: 0, fees: 1, amount: 0, note: '本轮指派', expiry: '2026-12-18', strike: 150, right: 'P', multiplier: 100, splitNumerator: null, splitDenominator: null, splitCashInLieu: null, cashFlow: -15001 };
     state.__TAURI_INTERNALS__ = { invoke: async (command: string, args: Record<string, unknown>) => {
       state.testCalls.push({ command, args });
       switch (command) {
@@ -199,7 +200,7 @@ async function setup(page: Page, options: { onboarding?: boolean } = {}) {
           state.testPending = { version: String(args.fileName).endsWith('.enc') ? 2 : 1, backupFile: String(args.fileName), safetyFile: 'pre-restore-1767225600000000000-2.sqlite', requestedAt: '2026-01-02 10:05:00', stagedFile: String(args.fileName).endsWith('.enc') ? 'staged-1.sqlite' : null };
           return state.testPending;
         case 'campaign_detail': return {
-          campaign: { ...currentCampaign(), shares: state.testPartial ? 200 : 100 }, entries: [entry], positions: [position, callPosition], lots: [], events: state.testSplit ? [...history, splitEvent] : history,
+          campaign: { ...currentCampaign(), shares: state.testPartial ? 200 : 100 }, entries: [entry], positions: [position, callPosition], lots: [], events: state.testSplit ? [...history, splitEvent] : state.testAssign ? [...history, assignEvent] : history,
           callScenarios: [{ contract: 'TEST 2026-12-18 160C', qty: 1, sharesSold: 100, strike: 160, assignmentFees: 0,
             saleProceeds: 16000, sharePnl: 1000, premiumRealized: 300, dividends: 100, adjustments: 0, realizedTotal: 1400,
             remainingShares: state.testPartial ? 100 : 0, remainingContracts: state.testPartial ? 1 : 0, closesCampaign: !state.testPartial }],
@@ -574,6 +575,22 @@ test('campaign timeline shows only returned campaign events and preview does not
   await expect(preview.locator('.scenario-total')).toContainText('$1,400.00');
   const writes = await page.evaluate(() => (window as any).testCalls.filter((call: any) => ['add_event', 'add_events', 'delete_event', 'set_settings'].includes(call.command)));
   expect(writes).toHaveLength(0);
+});
+
+test('campaign timeline groups months, shows cash flow and marks assignments', async ({ page }) => {
+  await setup(page); await page.evaluate(() => { (window as any).testAssign = true; });
+  await page.getByRole('button', { name: '查看战役' }).click();
+  const timeline = page.locator('section').filter({ has: page.getByRole('heading', { name: '战役事件时间轴' }) });
+  await expect(timeline).toContainText('2026 年 1 月');
+  await expect(timeline).toContainText('2026 年 2 月');
+  await expect(timeline).toContainText('−$15,000.00');
+  await expect(timeline).toContainText('+$100.00');
+  const key = timeline.locator('li.is-key');
+  await expect(key).toHaveCount(1);
+  await expect(key).toContainText('关键节点');
+  await expect(key).toContainText('−$15,001.00');
+  await page.setViewportSize({ width: 375, height: 812 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
 });
 
 test('partial assignment preview does not claim final campaign profit and fits mobile', async ({ page }) => {

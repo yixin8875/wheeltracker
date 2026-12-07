@@ -963,7 +963,7 @@ export default function App() {
                       <CampaignNotes note={notes[detail.campaign.id]} onSave={text => saveNote(detail.campaign.id, text)} />
                       <CostChart points={detail.campaign.costPoints} prices={prices.filter(price => price.symbol === detail.campaign.symbol)} symbol={detail.campaign.symbol} callStrike={detail.positions.filter(position => position.right === 'C').sort((left, right) => left.expiry.localeCompare(right.expiry))[0]?.strike} />
                       <CallAssignmentScenarios scenarios={detail.callScenarios} />
-                      <CampaignTimeline events={detail.events} onUndo={setPendingDelete} />
+                      <CampaignTimeline events={detail.events} campaignStatus={detail.campaign.status} onUndo={setPendingDelete} />
                       <LedgerTable entries={detail.entries} openCampaign={openCampaign} />
                       <section className="space-y-2">
                         <h2 className="font-heading text-base font-semibold">股票批次</h2>

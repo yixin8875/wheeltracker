@@ -909,8 +909,10 @@ fn campaign_detail_for(
                     .get(&event.id)
                     .is_some_and(|id| id == campaign_id)
             })
-            .cloned()
-            .map(event_view)
+            .map(|event| {
+                let cash = derived.event_cash.get(&event.id).copied().unwrap_or(0.0);
+                views::event_view_with_cash(event.clone(), cash)
+            })
             .collect(),
         call_scenarios: call_scenarios(&events, &derived, campaign_id)?,
     })
@@ -4503,7 +4505,15 @@ mod tests {
         assert_eq!(value["date"], "2026-01-02");
         assert_eq!(value["right"], "P");
         assert_eq!(value["strike"], 150.0);
+        assert_eq!(value["cashFlow"], 0.0);
         assert!(value.get("account_id").is_none());
+    }
+
+    #[test]
+    fn event_view_carries_replay_cash_flow() {
+        let event = build_event(&request(), "main", "id", 1).unwrap();
+        let value = serde_json::to_value(views::event_view_with_cash(event, -19_501.0)).unwrap();
+        assert_eq!(value["cashFlow"], -19_501.0);
     }
 
     fn import_request(text: &str) -> ImportPreviewReq {

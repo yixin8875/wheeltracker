@@ -599,10 +599,18 @@ pub struct EventView {
     pub split_denominator: Option<u32>,
     pub split_cash_in_lieu: Option<f64>,
     pub note: String,
+    /// Signed cash effect of this event, as computed by replay. Zero when the
+    /// caller has no derived state (e.g. the raw event log).
+    pub cash_flow: f64,
 }
 
 pub fn event_view(event: Event) -> EventView {
+    event_view_with_cash(event, 0.0)
+}
+
+pub fn event_view_with_cash(event: Event, cash_flow: f64) -> EventView {
     EventView {
+        cash_flow,
         expiry: event.contract.as_ref().map(|c| c.expiry.to_string()),
         strike: event.contract.as_ref().map(|c| c.strike),
         right: event

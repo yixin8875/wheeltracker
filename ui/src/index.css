@@ -271,6 +271,62 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Campaign event timeline: date rail, month chapters, type nodes. */
+.event-timeline { display: grid; }
+.timeline-month-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: .5rem;
+  padding-bottom: .375rem;
+  border-bottom: 1px solid var(--border);
+  font-size: .75rem;
+  color: var(--muted-foreground);
+}
+.timeline-month-header strong {
+  color: var(--foreground);
+  font-size: .8125rem;
+  font-weight: 600;
+}
+.timeline-list { display: grid; }
+.timeline-item {
+  position: relative;
+  display: grid;
+  grid-template-columns: 3.25rem 1rem minmax(0, 1fr) auto 1.75rem;
+  column-gap: .75rem;
+  padding: .4375rem 0;
+  border-radius: .5rem;
+}
+.timeline-item.is-key {
+  background: color-mix(in srgb, var(--warning) 7%, transparent);
+}
+.timeline-rail { position: relative; align-self: stretch; }
+.timeline-rail::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  left: 50%;
+  width: 1px;
+  background: var(--border);
+  translate: -50% 0;
+}
+.timeline-item:first-child .timeline-rail::before { inset-block-start: .5rem; }
+.timeline-item:last-child .timeline-rail::before { inset-block-end: auto; height: .75rem; }
+.timeline-item:only-child .timeline-rail::before { display: none; }
+.timeline-node {
+  position: absolute;
+  top: .375rem;
+  left: 50%;
+  translate: -50% 0;
+  z-index: 1;
+}
+@media (max-width: 639px) {
+  .timeline-item {
+    grid-template-columns: 2.75rem .875rem minmax(0, 1fr) auto 1.5rem;
+    column-gap: .5rem;
+  }
+}
+
 .chart-surface { height: 380px; width: 100%; }
 .chart-surface-sm { height: 340px; width: 100%; }
 
