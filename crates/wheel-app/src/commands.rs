@@ -2423,7 +2423,9 @@ pub struct ImportPreviewReq {
     pub has_header: Option<bool>,
     #[serde(default)]
     pub account_id: Option<String>,
-    /// Optional broker preset id; only used when an explicit mapping is absent.
+    /// Optional broker preset id; selects broker header aliases when an
+    /// explicit mapping is absent, and always selects broker-specific row
+    /// parsing (for example Schwab).
     #[serde(default)]
     pub preset: Option<String>,
 }
@@ -2501,17 +2503,18 @@ fn preview_for(
         })
         .unwrap_or_default();
 
+    let preset = req
+        .preset
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty());
+    let broker = crate::import::BrokerFormat::from_preset(preset);
     let (mapping, source) = match req.mapping {
         Some(mapping) => {
             crate::import::validate_mapping(&mapping, columns)?;
             (mapping, "manual")
         }
         None => {
-            let preset = req
-                .preset
-                .as_deref()
-                .map(str::trim)
-                .filter(|value| !value.is_empty());
             if preset.is_some() {
                 let (mapping, warnings) =
                     crate::import::auto_map_with_preset(&document.headers, preset);
@@ -2548,6 +2551,7 @@ fn preview_for(
         &account,
         &existing,
         &open_options,
+        broker,
     );
     preview.replacement = Some(crate::import::replacement_preview(
         &preview.rows,
@@ -4602,6 +4606,96 @@ mod tests {
         assert_eq!(derived.campaigns.len(), 1);
         assert_eq!(derived.campaigns[0].shares, 100);
         assert_eq!(derived.campaigns[0].cost_total, 5_500.0);
+    }
+
+    const SCHWAB_STATEMENT: &str = r#""Date","Action","Symbol","Description","Quantity","Price","Fees & Comm","Amount"
+"12/17/2026","Buy to Close","SOXL 12/24/2026 25.00 P","PUT DRXN SEMICN BULL 3X $25 EXP 12/24/26","1","$0.26","$0.66","-$26.66"
+"12/03/2026","Buy to Close","SOXL 12/24/2026 17.00 P","PUT DRXN SEMICN BULL 3X $17 EXP 12/24/26","1","$0.16","$0.66","-$16.66"
+"11/24/2026","Sell to Open","SOXL 12/24/2026 17.00 P","PUT DRXN SEMICN BULL 3X $17 EXP 12/24/26","1","$1.48","$0.66","$147.34"
+"11/23/2026","Sell to Open","SOXL 01/21/2028 120.00 C","CALL DRXN SEMICN BULL 3X$120 EXP 01/21/28","1","$10.60","$0.68","$1059.32"
+"11/23/2026 as of 11/20/2026","Assigned","SOXL 11/20/2026 60.00 P","PUT DRXN SEMICN BULL 3X $60 EXP 11/20/26","1","","",""
+"11/23/2026 as of 11/20/2026","Buy","SOXL","DIREXION DAILY SEMICONDUCTOR BULL 3X SHARES","100","$60.00","","-$6000.00"
+"11/20/2026","Sell to Open","SOXL 12/24/2026 25.00 P","PUT DRXN SEMICN BULL 3X $25 EXP 12/24/26","1","$2.23","$0.66","$222.34"
+"11/20/2026","Sell to Open","SOXL 01/21/2028 100.00 C","CALL DRXN SEMICN BULL 3X$100 EXP 01/21/28","1","$11.21","$0.68","$1120.32"
+"11/20/2026 as of 11/19/2026","Assigned","SOXL 11/20/2026 75.00 P","PUT DRXN SEMICN BULL 3X $75 EXP 11/20/26","1","","",""
+"11/20/2026 as of 11/19/2026","Buy","SOXL","DIREXION DAILY SEMICONDUCTOR BULL 3X SHARES","100","$75.00","","-$7500.00"
+"10/15/2026","Sell to Open","SOXL 11/20/2026 60.00 P","PUT DRXN SEMICN BULL 3X $60 EXP 11/20/26","1","$1.80","$0.66","$179.34"
+"10/05/2026","Buy to Close","SOXL 10/23/2026 75.00 P","PUT DRXN SEMICN BULL 3X $75 EXP 10/23/26","1","$0.23","$0.66","-$23.66"
+"10/05/2026","Sell to Open","SOXL 11/20/2026 75.00 P","PUT DRXN SEMICN BULL 3X $75 EXP 11/20/26","1","$1.54","$0.66","$153.34"
+"09/21/2026","Sell to Open","SOXL 10/23/2026 75.00 P","PUT DRXN SEMICN BULL 3X $75 EXP 10/23/26","1","$1.25","$0.66","$124.34"
+"#;
+
+    fn schwab_import_request(extra: serde_json::Value) -> ImportPreviewReq {
+        let mut value = serde_json::json!({ "text": SCHWAB_STATEMENT, "preset": "schwab" });
+        if let (Some(target), Some(extra)) = (value.as_object_mut(), extra.as_object()) {
+            for (key, item) in extra {
+                target.insert(key.clone(), item.clone());
+            }
+        }
+        serde_json::from_value(value).unwrap()
+    }
+
+    #[test]
+    fn schwab_preview_and_commit_replay_assignments_once() {
+        let conn = db();
+        let preview = preview_for(&conn, schwab_import_request(serde_json::json!({}))).unwrap();
+        assert_eq!(preview.mapping_source, "preset");
+        assert_eq!(preview.counts.total, 14);
+        assert_eq!(preview.counts.error, 0);
+        assert_eq!(preview.counts.warning, 0);
+        assert_eq!(preview.counts.duplicate, 2);
+        assert_eq!(preview.counts.selected, 12);
+
+        let mapping = serde_json::to_value(&preview.mapping).unwrap();
+        let manual = preview_for(
+            &conn,
+            schwab_import_request(serde_json::json!({ "mapping": mapping })),
+        )
+        .unwrap();
+        assert_eq!(manual.mapping_source, "manual");
+        assert_eq!(manual.counts.error, 0);
+        assert_eq!(manual.counts.duplicate, 2);
+
+        let selected: Vec<ImportCommitRow> = preview
+            .rows
+            .iter()
+            .filter(|row| row.selected_by_default)
+            .filter_map(|row| {
+                row.event.clone().map(|event| ImportCommitRow {
+                    row_number: row.row_number,
+                    event,
+                })
+            })
+            .collect();
+        assert_eq!(selected.len(), 12);
+        let summary = commit_for(&conn, commit_request(selected, false)).unwrap();
+        assert_eq!(summary.imported, 12);
+
+        let events = store::list_events(&conn, "main").unwrap();
+        assert_eq!(events.len(), 12);
+        assert!(!events
+            .iter()
+            .any(|event| store::kind_to_str(event.kind) == "shares_buy"));
+
+        let derived = derive(&conn, "main").unwrap();
+        assert_eq!(derived.campaigns.len(), 1);
+        assert_eq!(derived.campaigns[0].shares, 200);
+        assert!((derived.campaigns[0].cost_total - 13_500.0).abs() < 1e-9);
+        let mut open: Vec<(f64, String)> = derived
+            .positions
+            .iter()
+            .map(|position| {
+                (
+                    position.contract.strike,
+                    position.contract.right.as_str().to_string(),
+                )
+            })
+            .collect();
+        open.sort_by(|left, right| left.0.partial_cmp(&right.0).unwrap());
+        assert_eq!(
+            open,
+            vec![(100.0, "C".to_string()), (120.0, "C".to_string())]
+        );
     }
 
     #[test]

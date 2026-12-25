@@ -235,7 +235,7 @@ export function ImportWizard({ accountId, onCommitted, onOpenVisionSettings }: {
           text,
           mapping: nextMapping ?? undefined,
           accountId,
-          preset: nextMapping ? undefined : (nextPreset ?? preset) || undefined,
+          preset: (nextPreset ?? preset) || undefined,
         }
       });
       applyPreview(result, 'map');
@@ -591,6 +591,26 @@ export function ImportWizard({ accountId, onCommitted, onOpenVisionSettings }: {
                   <h2 className="font-heading text-base font-semibold">选择 CSV</h2>
                   <span className="text-xs text-muted-foreground">逗号 / 分号 / 制表符 · UTF-8 或 GB18030 · 最多 5000 行</span>
                 </div>
+                <label className="grid gap-1.5 text-xs font-medium text-muted-foreground">
+                  券商
+                  <NativeSelect
+                    aria-label="选择券商"
+                    className="max-w-64"
+                    value={preset}
+                    disabled={!desktop || busy}
+                    onChange={event => {
+                      const next = event.target.value;
+                      setPreset(next);
+                      if (paste.trim()) void runPreview(paste, undefined, next);
+                    }}
+                  >
+                    <option value="">通用自动识别</option>
+                    {presets.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+                  </NativeSelect>
+                  <span className="font-normal leading-relaxed text-muted-foreground">
+                    {presets.find(item => item.id === preset)?.note ?? '先选择导出这份 CSV 的券商；不同券商走各自的表头与期权代码识别规则，映射仍可在下一步手动修改。'}
+                  </span>
+                </label>
                 <label className="file-drop grid cursor-pointer place-items-center gap-1.5 rounded-xl border border-dashed bg-muted/30 px-4 py-8 text-center transition-colors hover:border-ring/60 hover:bg-muted/60">
                   <UploadIcon className="size-6 text-muted-foreground" />
                   <strong className="text-sm font-medium">{fileName || '选择 CSV 文件'}</strong>
@@ -613,26 +633,6 @@ export function ImportWizard({ accountId, onCommitted, onOpenVisionSettings }: {
                     {encodingWarning && <> · {encodingWarning}</>}
                   </p>
                 )}
-                <label className="grid gap-1.5 text-xs font-medium text-muted-foreground">
-                  券商 CSV 预设
-                  <NativeSelect
-                    aria-label="券商 CSV 预设"
-                    className="max-w-64"
-                    value={preset}
-                    disabled={!desktop || busy}
-                    onChange={event => {
-                      const next = event.target.value;
-                      setPreset(next);
-                      if (paste.trim()) void runPreview(paste, undefined, next);
-                    }}
-                  >
-                    <option value="">通用自动识别</option>
-                    {presets.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
-                  </NativeSelect>
-                  <span className="font-normal leading-relaxed text-muted-foreground">
-                    {presets.find(item => item.id === preset)?.note ?? '按表头自动识别；选择券商可提高特殊表头的识别率，映射仍可在下一步手动修改。'}
-                  </span>
-                </label>
                 <label className="full import-paste grid gap-1.5 text-xs font-medium text-muted-foreground">
                   粘贴 CSV 文本
                   <Textarea

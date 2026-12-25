@@ -673,8 +673,10 @@ test('CSV import wizard maps columns, blocks duplicates and commits selected row
 test('broker CSV presets apply vendor header aliases and stay editable in the mapping step', async ({ page }) => {
   await setup(page);
   await page.getByRole('button', { name: '导入', exact: true }).click();
-  const preset = page.getByLabel('券商 CSV 预设');
+  const preset = page.getByLabel('选择券商');
   await expect(preset.locator('option')).toHaveCount(6);
+  const options = await preset.locator('option').allTextContents();
+  expect(options).toEqual(expect.arrayContaining(['通用自动识别', '嘉信理财', 'Firstrade']));
   await preset.selectOption('futu');
   await expect(page.getByText('识别 成交时间、证券代码、方向等富途表头。')).toBeVisible();
   await page.getByLabel('粘贴 CSV 文本').fill('成交时间,方向,证券代码,数量,价格\n2026-01-02,卖出开仓,AAPL,1,2.00');
@@ -687,7 +689,7 @@ test('broker CSV presets apply vendor header aliases and stay editable in the ma
   expect(preview.mapping).toBeUndefined();
   await page.getByLabel('标的代码').selectOption('2');
   await page.getByRole('button', { name: '重新预览', exact: true }).click();
-  await expect.poll(() => page.evaluate(() => (window as any).testCalls.filter((call: any) => call.command === 'import_preview').at(-1).args.req.preset)).toBeUndefined();
+  await expect.poll(() => page.evaluate(() => (window as any).testCalls.filter((call: any) => call.command === 'import_preview').at(-1).args.req.preset)).toBe('futu');
   await expect.poll(() => page.evaluate(() => (window as any).testCalls.filter((call: any) => call.command === 'import_preview').at(-1).args.req.mapping.fields.symbol)).toBe(2);
 });
 

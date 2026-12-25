@@ -73,6 +73,25 @@ pub enum DateFormat {
     Chinese,
 }
 
+/// Broker-specific row parsing selected by the import dropdown. Only the
+/// Schwab preset opts into Schwab's extras; every other preset, including
+/// Firstrade, keeps the generic normalization path.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum BrokerFormat {
+    #[default]
+    Generic,
+    Schwab,
+}
+
+impl BrokerFormat {
+    pub fn from_preset(preset: Option<&str>) -> Self {
+        match preset.map(str::trim) {
+            Some("schwab") => BrokerFormat::Schwab,
+            _ => BrokerFormat::Generic,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ColumnMapping {
@@ -645,7 +664,7 @@ const PRESETS: &[BrokerPreset] = &[
     BrokerPreset {
         id: "schwab",
         name: "嘉信 Schwab",
-        note: "识别 Date / Action / Description / Fees & Comm 等表头。",
+        note: "识别 Date / Action / Symbol（含 SOXL 12/24/2026 25.00 P 期权格式）/ Description / Fees & Comm / Amount，支持 as of 日期与 Assigned 行。",
     },
     BrokerPreset {
         id: "firstrade",
@@ -694,7 +713,7 @@ fn preset_aliases(id: &str) -> Option<&'static [(Field, &'static [&'static str])
             (Field::Date, &["date"]),
             (Field::Action, &["action"]),
             (Field::Symbol, &["symbol"]),
-            (Field::OptionSymbol, &["description"]),
+            (Field::Note, &["description"]),
             (Field::Qty, &["quantity"]),
             (Field::Price, &["price"]),
             (Field::Fees, &["fees & comm", "fees & commissions"]),
@@ -779,6 +798,9 @@ pub fn auto_map_with_preset(
         }
     }
     mapping.has_header = Some(true);
+    if preset == Some("schwab") {
+        mapping.date_format = DateFormat::MonthDayYear;
+    }
     match preset {
         Some(id) if preset_name.is_none() => {
             warnings.push(format!("未知的券商预设“{id}”，已改用通用表头识别。"));
@@ -862,10 +884,7 @@ pub fn parse_date_cell(raw: &str, format: DateFormat) -> Result<(String, Option<
                 .or_else(|| attempt(text, slash)),
             None,
         ),
-        DateFormat::MonthDayYear => (
-            attempt(text, american),
-            Some("按月/日/年解析日期，请确认无误。".to_string()),
-        ),
+        DateFormat::MonthDayYear => (attempt(text, american), None),
         DateFormat::Chinese => (attempt(&chinese, hyphen_any), None),
         DateFormat::Auto => {
             if let Some(date) = attempt(text, hyphen) {
@@ -895,6 +914,17 @@ pub fn parse_date_cell(raw: &str, format: DateFormat) -> Result<(String, Option<
 fn format_date(date: Date) -> String {
     date.format(format_description!("[year]-[month]-[day]"))
         .unwrap_or_else(|_| date.to_string())
+}
+
+/// Schwab tags some rows as `MM/DD/YYYY as of MM/DD/YYYY`; the date after
+/// "as of" is the effective trade date the ledger should record.
+fn schwab_effective_date(raw: &str) -> &str {
+    const MARKER: &str = " as of ";
+    let trimmed = raw.trim();
+    match trimmed.to_ascii_lowercase().find(MARKER) {
+        Some(position) => trimmed[position + MARKER.len()..].trim(),
+        None => trimmed,
+    }
 }
 
 pub fn parse_number(raw: &str) -> Result<f64, String> {
@@ -999,6 +1029,35 @@ pub fn parse_occ_symbol(raw: &str) -> Option<OccOption> {
         expiry: format_date(date),
         strike,
         right: (bytes[6] as char).to_string(),
+    })
+}
+
+/// Schwab's Symbol column spells options as `SOXL 12/24/2026 25.00 P`
+/// instead of OCC codes.
+fn parse_schwab_option_symbol(raw: &str) -> Option<OccOption> {
+    let tokens: Vec<&str> = raw.split_whitespace().collect();
+    if tokens.len() != 4 {
+        return None;
+    }
+    let underlying = tokens[0].to_ascii_uppercase();
+    if underlying.is_empty()
+        || !underlying
+            .chars()
+            .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '.' | '-' | '/'))
+    {
+        return None;
+    }
+    let (expiry, _) = parse_date_cell(tokens[1], DateFormat::MonthDayYear).ok()?;
+    let strike = parse_number(tokens[2]).ok()?;
+    if strike <= 0.0 {
+        return None;
+    }
+    let right = normalize_right(tokens[3])?;
+    Some(OccOption {
+        underlying,
+        expiry,
+        strike,
+        right,
     })
 }
 
@@ -1169,18 +1228,32 @@ fn looks_like_header(cells: &[String]) -> bool {
         .any(|cell| cell.trim().chars().any(|ch| ch.is_alphabetic()))
 }
 
+#[cfg(test)]
 pub fn normalize_row(
     row_number: u32,
     line: u32,
     cells: &[String],
     mapping: &ColumnMapping,
 ) -> CandidateRow {
+    normalize_row_with_broker(row_number, line, cells, mapping, BrokerFormat::Generic)
+}
+
+fn normalize_row_with_broker(
+    row_number: u32,
+    line: u32,
+    cells: &[String],
+    mapping: &ColumnMapping,
+    broker: BrokerFormat,
+) -> CandidateRow {
     let mut warnings: Vec<String> = Vec::new();
     let mut errors: Vec<String> = Vec::new();
 
-    let date_cell = cell(cells, mapping, Field::Date).map(str::to_string);
+    let date_cell = cell(cells, mapping, Field::Date).map(|value| match broker {
+        BrokerFormat::Schwab => schwab_effective_date(value),
+        BrokerFormat::Generic => value,
+    });
     let date = match date_cell {
-        Some(value) => match parse_date_cell(&value, mapping.date_format) {
+        Some(value) => match parse_date_cell(value, mapping.date_format) {
             Ok((date, warning)) => {
                 if let Some(warning) = warning {
                     warnings.push(warning);
@@ -1198,9 +1271,15 @@ pub fn normalize_row(
         }
     };
 
-    let option_occ = cell(cells, mapping, Field::OptionSymbol).and_then(parse_occ_symbol);
+    let parse_option = |raw: &str| {
+        parse_occ_symbol(raw).or_else(|| match broker {
+            BrokerFormat::Schwab => parse_schwab_option_symbol(raw),
+            BrokerFormat::Generic => None,
+        })
+    };
+    let option_occ = cell(cells, mapping, Field::OptionSymbol).and_then(parse_option);
     let symbol_cell = cell(cells, mapping, Field::Symbol);
-    let symbol_occ = symbol_cell.and_then(parse_occ_symbol);
+    let symbol_occ = symbol_cell.and_then(parse_option);
     let symbol_is_occ = symbol_occ.is_some();
     // Brokers such as Firstrade put the OCC code in the same column as the
     // ticker (代号), so parse it first and fall back to the plain symbol.
@@ -1702,6 +1781,34 @@ struct FileAssignment {
     shares: u32,
 }
 
+/// Broker exports (Schwab, and Firstrade's explicit assignment rows) report
+/// the option assignment and the resulting share trade as two rows; the share
+/// row must not create a second assignment or a second share lot.
+fn mark_covered_share_row(
+    row: &mut CandidateRow,
+    event: &CandidateEvent,
+    file_assignments: &[FileAssignment],
+) -> bool {
+    let buying = event.kind == "shares_buy";
+    let wanted_right = if buying { "P" } else { "C" };
+    let covered = file_assignments.iter().any(|assignment| {
+        assignment.symbol.eq_ignore_ascii_case(&event.symbol)
+            && assignment.date == event.date
+            && assignment.right == wanted_right
+            && (assignment.strike - event.price).abs() < 0.005
+            && assignment.shares >= event.qty
+    });
+    if covered {
+        row.status = RowStatus::Duplicate;
+        row.selected_by_default = false;
+        row.messages.push(format!(
+            "本文件已有同日的期权指派记录，该股票{}行默认不导入，以免重复计算持股。",
+            if buying { "买入" } else { "卖出" }
+        ));
+    }
+    covered
+}
+
 /// A stock trade tagged `ASSIGNED` is really the share leg of an option
 /// assignment; convert it when exactly one open contract fits so the ledger
 /// closes the option and books the shares at the strike in one event.
@@ -1714,26 +1821,11 @@ fn match_assignment_row(
     let Some(event) = rows[index].event.clone() else {
         return;
     };
-    let buying = event.kind == "shares_buy";
-    let wanted_right = if buying { "P" } else { "C" };
-    // Schwab-style exports report the option assignment and the share trade as
-    // two rows; the share row must not create a second assignment.
-    let covered = file_assignments.iter().any(|assignment| {
-        assignment.symbol.eq_ignore_ascii_case(&event.symbol)
-            && assignment.date == event.date
-            && assignment.right == wanted_right
-            && (assignment.strike - event.price).abs() < 0.005
-            && assignment.shares >= event.qty
-    });
-    if covered {
-        rows[index].status = RowStatus::Duplicate;
-        rows[index].selected_by_default = false;
-        rows[index].messages.push(format!(
-            "本文件已有同日的期权指派记录，该股票{}行默认不导入，以免重复计算持股。",
-            if buying { "买入" } else { "卖出" }
-        ));
+    if mark_covered_share_row(&mut rows[index], &event, file_assignments) {
         return;
     }
+    let buying = event.kind == "shares_buy";
+    let wanted_right = if buying { "P" } else { "C" };
     let candidates: Vec<usize> = open
         .iter()
         .enumerate()
@@ -1813,7 +1905,7 @@ fn match_assignment_row(
 
 /// Replay the candidate rows in date order to keep track of open contracts,
 /// then upgrade stock rows flagged `ASSIGNED` into assignment events.
-fn apply_assignments(rows: &mut [CandidateRow], open_options: &[OpenOption]) {
+fn apply_assignments(rows: &mut [CandidateRow], open_options: &[OpenOption], broker: BrokerFormat) {
     let mut open = open_options.to_vec();
     let file_assignments: Vec<FileAssignment> = rows
         .iter()
@@ -1875,10 +1967,15 @@ fn apply_assignments(rows: &mut [CandidateRow], open_options: &[OpenOption]) {
             "option_close" | "option_expire" | "option_assign" => {
                 consume_open_options(&mut open, &event);
             }
-            "shares_buy" | "shares_sell"
-                if event.note.as_deref().is_some_and(is_assignment_note) =>
-            {
-                match_assignment_row(rows, index, &mut open, &file_assignments);
+            "shares_buy" | "shares_sell" => {
+                let assignment_note = event.note.as_deref().is_some_and(is_assignment_note);
+                // Schwab labels the share leg with the company name, not
+                // ASSIGNED, so pair it with the file's Assigned row by contract.
+                let covered = broker == BrokerFormat::Schwab
+                    && mark_covered_share_row(&mut rows[index], &event, &file_assignments);
+                if !covered && assignment_note {
+                    match_assignment_row(rows, index, &mut open, &file_assignments);
+                }
             }
             _ => {}
         }
@@ -1893,7 +1990,15 @@ fn build_preview(
     account: &str,
     existing: &BTreeSet<String>,
 ) -> ImportPreview {
-    build_preview_with_positions(document, mapping, mapping_source, account, existing, &[])
+    build_preview_with_positions(
+        document,
+        mapping,
+        mapping_source,
+        account,
+        existing,
+        &[],
+        BrokerFormat::Generic,
+    )
 }
 
 pub fn build_preview_with_positions(
@@ -1903,6 +2008,7 @@ pub fn build_preview_with_positions(
     account: &str,
     existing: &BTreeSet<String>,
     open_options: &[OpenOption],
+    broker: BrokerFormat,
 ) -> ImportPreview {
     let mapping = ColumnMapping {
         has_header: Some(document.has_header),
@@ -1914,15 +2020,16 @@ pub fn build_preview_with_positions(
         if is_blank(&record.cells) {
             continue;
         }
-        rows.push(normalize_row(
+        rows.push(normalize_row_with_broker(
             offset as u32 + 1,
             record.line,
             &record.cells,
             &mapping,
+            broker,
         ));
     }
 
-    apply_assignments(&mut rows, open_options);
+    apply_assignments(&mut rows, open_options, broker);
 
     let mut seen: BTreeSet<String> = BTreeSet::new();
     let mut counts = ImportCounts::default();
@@ -2347,6 +2454,9 @@ mod tests {
         let (value, warning) = parse_date_cell("1/2/2026", DateFormat::Auto).unwrap();
         assert_eq!(value, "2026-01-02");
         assert!(warning.is_some());
+        let (value, warning) = parse_date_cell("12/17/2026", DateFormat::MonthDayYear).unwrap();
+        assert_eq!(value, "2026-12-17");
+        assert!(warning.is_none());
         assert!(parse_date_cell("2026-02-30", DateFormat::Auto).is_err());
     }
 
@@ -2811,6 +2921,30 @@ mod tests {
         assert_eq!(mapping.fields.get(&Field::Amount), Some(&7));
         assert!(warnings.iter().any(|warning| warning.contains("第一证券")));
 
+        let schwab = row(&[
+            "Date",
+            "Action",
+            "Symbol",
+            "Description",
+            "Quantity",
+            "Price",
+            "Fees & Comm",
+            "Amount",
+        ]);
+        let (mapping, warnings) = auto_map_with_preset(&schwab, Some("schwab"));
+        assert_eq!(mapping.fields.get(&Field::Date), Some(&0));
+        assert_eq!(mapping.fields.get(&Field::Action), Some(&1));
+        assert_eq!(mapping.fields.get(&Field::Symbol), Some(&2));
+        assert_eq!(mapping.fields.get(&Field::Note), Some(&3));
+        assert_eq!(mapping.fields.get(&Field::OptionSymbol), None);
+        assert_eq!(mapping.fields.get(&Field::Qty), Some(&4));
+        assert_eq!(mapping.fields.get(&Field::Price), Some(&5));
+        assert_eq!(mapping.fields.get(&Field::Fees), Some(&6));
+        assert_eq!(mapping.fields.get(&Field::Amount), Some(&7));
+        assert_eq!(mapping.date_format, DateFormat::MonthDayYear);
+        assert!(warnings.iter().any(|warning| warning.contains("嘉信")));
+        assert!(presets().iter().any(|preset| preset.id == "firstrade"));
+
         let (_, warnings) = auto_map_with_preset(&ibkr, Some("unknown"));
         assert!(warnings
             .iter()
@@ -2965,5 +3099,163 @@ mod tests {
             kind_from_action("卖出", false),
             ActionResult::Kind("shares_sell")
         );
+    }
+
+    const SCHWAB_CSV: &str = r#""Date","Action","Symbol","Description","Quantity","Price","Fees & Comm","Amount"
+"12/17/2026","Buy to Close","SOXL 12/24/2026 25.00 P","PUT DRXN SEMICN BULL 3X $25 EXP 12/24/26","1","$0.26","$0.66","-$26.66"
+"12/03/2026","Buy to Close","SOXL 12/24/2026 17.00 P","PUT DRXN SEMICN BULL 3X $17 EXP 12/24/26","1","$0.16","$0.66","-$16.66"
+"11/24/2026","Sell to Open","SOXL 12/24/2026 17.00 P","PUT DRXN SEMICN BULL 3X $17 EXP 12/24/26","1","$1.48","$0.66","$147.34"
+"11/23/2026","Sell to Open","SOXL 01/21/2028 120.00 C","CALL DRXN SEMICN BULL 3X$120 EXP 01/21/28","1","$10.60","$0.68","$1059.32"
+"11/23/2026 as of 11/20/2026","Assigned","SOXL 11/20/2026 60.00 P","PUT DRXN SEMICN BULL 3X $60 EXP 11/20/26","1","","",""
+"11/23/2026 as of 11/20/2026","Buy","SOXL","DIREXION DAILY SEMICONDUCTOR BULL 3X SHARES","100","$60.00","","-$6000.00"
+"11/20/2026","Sell to Open","SOXL 12/24/2026 25.00 P","PUT DRXN SEMICN BULL 3X $25 EXP 12/24/26","1","$2.23","$0.66","$222.34"
+"11/20/2026","Sell to Open","SOXL 01/21/2028 100.00 C","CALL DRXN SEMICN BULL 3X$100 EXP 01/21/28","1","$11.21","$0.68","$1120.32"
+"11/20/2026 as of 11/19/2026","Assigned","SOXL 11/20/2026 75.00 P","PUT DRXN SEMICN BULL 3X $75 EXP 11/20/26","1","","",""
+"11/20/2026 as of 11/19/2026","Buy","SOXL","DIREXION DAILY SEMICONDUCTOR BULL 3X SHARES","100","$75.00","","-$7500.00"
+"10/15/2026","Sell to Open","SOXL 11/20/2026 60.00 P","PUT DRXN SEMICN BULL 3X $60 EXP 11/20/26","1","$1.80","$0.66","$179.34"
+"10/05/2026","Buy to Close","SOXL 10/23/2026 75.00 P","PUT DRXN SEMICN BULL 3X $75 EXP 10/23/26","1","$0.23","$0.66","-$23.66"
+"10/05/2026","Sell to Open","SOXL 11/20/2026 75.00 P","PUT DRXN SEMICN BULL 3X $75 EXP 11/20/26","1","$1.54","$0.66","$153.34"
+"09/21/2026","Sell to Open","SOXL 10/23/2026 75.00 P","PUT DRXN SEMICN BULL 3X $75 EXP 10/23/26","1","$1.25","$0.66","$124.34"
+"#;
+
+    fn schwab_preview(text: &str) -> ImportPreview {
+        let document = parse_document(text, None, None).unwrap();
+        let (mapping, _) = auto_map_with_preset(&document.headers, Some("schwab"));
+        build_preview_with_positions(
+            &document,
+            mapping,
+            "preset",
+            "main",
+            &BTreeSet::new(),
+            &[],
+            BrokerFormat::from_preset(Some("schwab")),
+        )
+    }
+
+    #[test]
+    fn schwab_display_option_symbol_and_as_of_dates_parse() {
+        let parsed = parse_schwab_option_symbol("SOXL 12/24/2026 25.00 P").unwrap();
+        assert_eq!(parsed.underlying, "SOXL");
+        assert_eq!(parsed.expiry, "2026-12-24");
+        assert_eq!(parsed.strike, 25.0);
+        assert_eq!(parsed.right, "P");
+        let call = parse_schwab_option_symbol("SOXL 01/21/2028 120 CALL").unwrap();
+        assert_eq!(call.right, "C");
+        assert!(parse_schwab_option_symbol("SOXL").is_none());
+        assert!(parse_schwab_option_symbol("SOXL 12/24/2026 25.00 X").is_none());
+        assert_eq!(
+            parse_occ_symbol("TEST261204C00050000").unwrap().strike,
+            50.0
+        );
+        assert_eq!(
+            schwab_effective_date("11/23/2026 as of 11/20/2026"),
+            "11/20/2026"
+        );
+        assert_eq!(schwab_effective_date("12/17/2026"), "12/17/2026");
+        assert_eq!(
+            BrokerFormat::from_preset(Some("schwab")),
+            BrokerFormat::Schwab
+        );
+        assert_eq!(
+            BrokerFormat::from_preset(Some("firstrade")),
+            BrokerFormat::Generic
+        );
+        assert_eq!(BrokerFormat::from_preset(None), BrokerFormat::Generic);
+    }
+
+    #[test]
+    fn schwab_statement_preview_splits_assignments_from_share_rows() {
+        let preview = schwab_preview(SCHWAB_CSV);
+        assert_eq!(preview.counts.total, 14);
+        assert_eq!(preview.counts.error, 0);
+        assert_eq!(preview.counts.warning, 0);
+        assert_eq!(preview.counts.ok, 12);
+        assert_eq!(preview.counts.duplicate, 2);
+        assert_eq!(preview.counts.selected, 12);
+
+        let close = preview_row(&preview, 1);
+        assert_eq!(close.status, RowStatus::Ok);
+        let close_event = close.event.clone().unwrap();
+        assert_eq!(close_event.date, "2026-12-17");
+        assert_eq!(close_event.kind, "option_close");
+        assert_eq!(close_event.symbol, "SOXL");
+        assert_eq!(close_event.expiry.as_deref(), Some("2026-12-24"));
+        assert_eq!(close_event.strike, Some(25.0));
+        assert_eq!(close_event.right.as_deref(), Some("P"));
+        assert_eq!(close_event.qty, 1);
+        assert!((close_event.price - 0.26).abs() < 1e-9);
+        assert!((close_event.fees - 0.66).abs() < 1e-9);
+        assert!((close_event.amount + 26.66).abs() < 1e-9);
+        assert_eq!(
+            close_event.note.as_deref(),
+            Some("PUT DRXN SEMICN BULL 3X $25 EXP 12/24/26")
+        );
+
+        let open_call = preview_row(&preview, 4).event.clone().unwrap();
+        assert_eq!(open_call.kind, "option_open_short");
+        assert_eq!(open_call.expiry.as_deref(), Some("2028-01-21"));
+        assert_eq!(open_call.strike, Some(120.0));
+        assert_eq!(open_call.right.as_deref(), Some("C"));
+        assert!((open_call.fees - 0.68).abs() < 1e-9);
+
+        let assigned_put = preview_row(&preview, 5).event.clone().unwrap();
+        assert_eq!(assigned_put.date, "2026-11-20");
+        assert_eq!(assigned_put.kind, "option_assign");
+        assert_eq!(assigned_put.expiry.as_deref(), Some("2026-11-20"));
+        assert_eq!(assigned_put.strike, Some(60.0));
+        assert_eq!(assigned_put.right.as_deref(), Some("P"));
+        assert_eq!(assigned_put.qty, 1);
+        assert_eq!(assigned_put.price, 0.0);
+        assert_eq!(assigned_put.amount, 0.0);
+
+        let paired_buy = preview_row(&preview, 6);
+        assert_eq!(paired_buy.status, RowStatus::Duplicate);
+        assert!(!paired_buy.selected_by_default);
+        assert!(paired_buy
+            .messages
+            .iter()
+            .any(|message| message.contains("已有同日的期权指派记录")));
+        let paired_event = paired_buy.event.clone().unwrap();
+        assert_eq!(paired_event.kind, "shares_buy");
+        assert_eq!(paired_event.symbol, "SOXL");
+        assert_eq!(paired_event.qty, 100);
+        assert!((paired_event.price - 60.0).abs() < 1e-9);
+
+        let later_assignment = preview_row(&preview, 9).event.clone().unwrap();
+        assert_eq!(later_assignment.date, "2026-11-19");
+        assert_eq!(later_assignment.kind, "option_assign");
+        assert_eq!(later_assignment.expiry.as_deref(), Some("2026-11-20"));
+        assert_eq!(later_assignment.strike, Some(75.0));
+
+        let second_buy = preview_row(&preview, 10);
+        assert_eq!(second_buy.status, RowStatus::Duplicate);
+        assert!(!second_buy.selected_by_default);
+        assert!(second_buy
+            .messages
+            .iter()
+            .any(|message| message.contains("已有同日的期权指派记录")));
+
+        let put_open = preview_row(&preview, 11).event.clone().unwrap();
+        assert_eq!(put_open.kind, "option_open_short");
+        assert_eq!(put_open.expiry.as_deref(), Some("2026-11-20"));
+        assert_eq!(put_open.strike, Some(60.0));
+        assert!((put_open.price - 1.8).abs() < 1e-9);
+    }
+
+    #[test]
+    fn schwab_symbols_require_the_schwab_broker_selection() {
+        let document = parse_document(SCHWAB_CSV, None, None).unwrap();
+        let (mapping, _) = auto_map_with_preset(&document.headers, Some("schwab"));
+        let preview = build_preview_with_positions(
+            &document,
+            mapping,
+            "preset",
+            "main",
+            &BTreeSet::new(),
+            &[],
+            BrokerFormat::Generic,
+        );
+        assert_eq!(preview_row(&preview, 1).status, RowStatus::Error);
+        assert!(preview.counts.error > 0);
     }
 }
