@@ -524,8 +524,8 @@ fn overview_for(conn: &rusqlite::Connection) -> Result<AllAccountsView, String> 
             }
         }
     }
-    totals.cash_coverage =
-        (totals.tracked_collateral > 0.0).then(|| totals.account_cash / totals.tracked_collateral);
+    totals.cash_coverage = (totals.tracked_collateral > 0.0)
+        .then_some(totals.account_cash / totals.tracked_collateral);
 
     Ok(AllAccountsView {
         as_of: store::today().to_string(),
@@ -764,7 +764,7 @@ fn holdings_for(conn: &rusqlite::Connection) -> Result<AllHoldingsView, String> 
         market_value,
         cost_basis,
         unrealized_pnl,
-        unrealized_pct: (cost_basis > 0.0).then(|| unrealized_pnl / cost_basis),
+        unrealized_pct: (cost_basis > 0.0).then_some(unrealized_pnl / cost_basis),
         premium_realized,
         premium_open,
         option_count: options.len(),
@@ -777,7 +777,8 @@ fn holdings_for(conn: &rusqlite::Connection) -> Result<AllHoldingsView, String> 
             .filter_map(|option| option.close_cost)
             .sum(),
         option_unrealized_pnl,
-        option_unrealized_pct: (option_credit > 0.0).then(|| option_unrealized_pnl / option_credit),
+        option_unrealized_pct: (option_credit > 0.0)
+            .then_some(option_unrealized_pnl / option_credit),
     };
 
     Ok(AllHoldingsView {
