@@ -3,6 +3,13 @@
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.6.15] - 2026-12-25
+
+### Added
+
+- CSV 导入页顶部新增「券商」下拉框：通用自动识别 / 第一证券 Firstrade / 嘉信 Schwab / 盈透 IBKR / 富途 / 老虎；所选券商决定表头映射与逐行解析规则，手动修改映射后「重新预览」仍保留券商选择
+- 嘉信（Schwab）交易记录导入：识别 `SOXL 12/24/2026 25.00 P` 格式的期权代码，`as of` 日期取生效日，`Description` 写入备注；`Assigned` 行配对的股票买入 / 卖出记录标为重复并默认不导入
+
 ## [0.6.14] - 2026-12-07
 
 ### Added
